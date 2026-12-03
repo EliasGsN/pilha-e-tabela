@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Treino de Compiladores: tabela preditiva LL(1), tabela de precedência de operadores e questões objetivas, com correção automática.">
+<meta name="description" content="Treino de Compiladores: FIRST e FOLLOW, tabela preditiva LL(1), tabela de precedência de operadores e questões objetivas, com correção automática.">
 <style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
 <title>Pilha e Tabela</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -102,6 +102,10 @@ table.prec select { border: 0; border-radius: 0; background: transparent; font: 
 .summary strong { font-family: var(--f-display); font-weight: 600; }
 .summary ul { margin: 0; padding-left: 18px; }
 .summary code, .hint code, .exp code { font-family: var(--f-mono); font-size: .86em; }
+details.why summary { cursor: pointer; color: var(--accent); font-weight: 500; }
+details.why[open] summary { margin-bottom: 6px; }
+details.why ul ul { margin: 2px 0 8px; }
+details.why li { margin: 2px 0; }
 
 #pop { position: absolute; z-index: 20; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.18); padding: 10px; display: grid; gap: 6px; min-width: 220px; max-width: calc(100vw - 32px); }
 #pop .ttl { font: 600 .8rem var(--f-mono); color: var(--muted); }
@@ -155,6 +159,7 @@ table.trace td.n { color: var(--muted); }
     <div class="brand"><h1>Pilha e Tabela</h1><span class="stack">$ E' T ← topo</span></div>
     <nav class="tabs" role="tablist">
       <button role="tab" id="tab-questoes" data-view="questoes" aria-selected="true">Questões objetivas</button>
+      <button role="tab" id="tab-ff" data-view="ff" aria-selected="false">FIRST e FOLLOW</button>
       <button role="tab" id="tab-ll1" data-view="ll1" aria-selected="false">Tabela preditiva LL(1)</button>
       <button role="tab" id="tab-precedencia" data-view="precedencia" aria-selected="false">Tabela de precedência</button>
     </nav>
@@ -186,8 +191,8 @@ table.trace td.n { color: var(--muted); }
 <!-- ========== LL(1) ========== -->
 <section class="view" id="view-ll1" hidden>
   <div class="intro">
-    <h2>Tabela preditiva LL(1)</h2>
-    <p>Calcule FIRST e FOLLOW, preencha M[A, t] e diga se a gramática é LL(1). Clique numa célula para escolher a produção; marque duas se houver conflito. Escreva os conjuntos como <code>( , id</code> e use <code>ε</code> ou <code>eps</code> para vazio.</p>
+    <h2 id="ll-h2">Tabela preditiva LL(1)</h2>
+    <p id="ll-desc">Calcule FIRST e FOLLOW, preencha M[A, t] e diga se a gramática é LL(1). Clique numa célula para escolher a produção; marque duas se houver conflito. Escreva os conjuntos como <code>( , id</code> e use <code>ε</code> ou <code>eps</code> para vazio.</p>
   </div>
 
   <div class="sheet">
@@ -200,7 +205,7 @@ table.trace td.n { color: var(--muted); }
     <details class="custom" id="ll-custom">
       <summary>Usar minha própria gramática</summary>
       <div class="box">
-        <p class="hint">Uma regra por linha, símbolos separados por espaço. O primeiro lado esquerdo é o símbolo inicial. Ex.: <code>E' -&gt; + T E' | ε</code>. A gramática já precisa estar sem recursão à esquerda e fatorada.</p>
+        <p class="hint">Uma regra por linha, símbolos separados por espaço. O primeiro lado esquerdo é o símbolo inicial. Ex.: <code>E' -&gt; + T E' | ε</code>. FIRST e FOLLOW valem para qualquer gramática; para a tabela sair sem conflito, ela precisa estar sem recursão à esquerda e fatorada.</p>
         <textarea id="ll-text" spellcheck="false"></textarea>
         <div class="row"><button class="btn" id="ll-use">Montar com esta gramática</button></div>
         <p class="err" id="ll-err" hidden></p>
@@ -213,15 +218,15 @@ table.trace td.n { color: var(--muted); }
     <div class="scroll"><table class="grid sets" id="ll-sets"></table></div>
   </div>
 
-  <div class="sheet">
+  <div class="sheet" id="ll-s2">
     <h3><span class="step">PASSO 2</span>Tabela M[A, t]</h3>
     <p class="hint">Linhas: não-terminais. Colunas: terminais e $. A → α vai em M[A, t] para cada t ∈ FIRST(α); se α ⇒* ε, vai também em cada t ∈ FOLLOW(A).</p>
     <div class="scroll"><table class="grid" id="ll-table"></table></div>
   </div>
 
-  <div class="sheet">
-    <h3><span class="step">PASSO 3</span>A gramática é LL(1)?</h3>
-    <div class="row">
+  <div class="sheet" id="ll-s3">
+    <h3 id="ll-s3-title"><span class="step">PASSO 3</span>A gramática é LL(1)?</h3>
+    <div class="row" id="ll-is-row">
       <select id="ll-is">
         <option value="">Escolha…</option>
         <option value="sim">Sim, nenhuma célula tem duas produções</option>
@@ -236,7 +241,7 @@ table.trace td.n { color: var(--muted); }
     <div class="summary" id="ll-summary" hidden></div>
   </div>
 
-  <div class="sheet">
+  <div class="sheet" id="ll-s4">
     <h3><span class="step">PASSO 4</span>Simulação com pilha</h3>
     <p class="hint">Faça no papel e revele passo a passo para conferir. A pilha aparece com o topo à esquerda, como na Aula 10.</p>
     <div class="row">
@@ -529,6 +534,46 @@ function simPrec(g, rel, input) {
   }
   return rows;
 }
+// Refaz FIRST e FOLLOW a partir de conjuntos vazios, guardando o primeiro motivo de cada símbolo.
+function computeReasons(g, res) {
+  const isNT = s => g.nts.includes(s);
+  const F = {}; g.nts.forEach(n => F[n] = new Map());
+  let ch = true;
+  while (ch) {
+    ch = false;
+    for (const p of g.prods) {
+      const add = (t, why) => { if (!F[p.lhs].has(t)) { F[p.lhs].set(t, why); ch = true; } };
+      const ps = prodStr(p); let k = 0;
+      for (; k < p.rhs.length; k++) {
+        const X = p.rhs[k], pre = p.rhs.slice(0, k).join(' ');
+        if (!isNT(X)) { add(X, k ? `em ${ps}, ${pre} pode virar ε e depois vem ${X}` : `${ps} começa com ${X}`); break; }
+        for (const t of F[X].keys()) if (t !== EPS) add(t, k ? `em ${ps}, ${pre} pode virar ε: herda FIRST(${X})` : `${ps} começa com ${X}: herda FIRST(${X})`);
+        if (!F[X].has(EPS)) break;
+      }
+      if (k === p.rhs.length) add(EPS, p.rhs.length ? `em ${ps}, todo o lado direito pode virar ε` : `${ps} é uma produção vazia`);
+    }
+  }
+  const W = {}; g.nts.forEach(n => W[n] = new Map());
+  W[g.start].set('$', `${g.start} é o símbolo inicial`);
+  ch = true;
+  while (ch) {
+    ch = false;
+    for (const p of g.prods) p.rhs.forEach((B, i) => {
+      if (!isNT(B)) return;
+      const add = (t, why) => { if (!W[B].has(t)) { W[B].set(t, why); ch = true; } };
+      const ps = prodStr(p), beta = p.rhs.slice(i + 1); let k = 0;
+      for (; k < beta.length; k++) {
+        const Y = beta[k], pre = k ? ` (${beta.slice(0, k).join(' ')} pode virar ε)` : '';
+        if (!isNT(Y)) { add(Y, `em ${ps}, depois de ${B} vem ${Y}${pre}`); break; }
+        for (const t of res.FIRST[Y]) if (t !== EPS) add(t, `em ${ps}, depois de ${B} vem ${Y}: entra FIRST(${Y})${pre}`);
+        if (!res.FIRST[Y].has(EPS)) break;
+      }
+      if (k === beta.length) for (const t of [...W[p.lhs].keys()])
+        add(t, beta.length ? `em ${ps}, tudo depois de ${B} pode virar ε: herda FOLLOW(${p.lhs})` : `em ${ps}, ${B} está no fim: herda FOLLOW(${p.lhs})`);
+    });
+  }
+  return { first: F, follow: W };
+}
 /*END-ALGO*/
 
 /* ===================== DADOS ===================== */
@@ -556,6 +601,29 @@ const LL_PRESETS = [
   { name: 'Aho Fig. 4.24 · comandos if/while/begin', g: 'stmt -> if e then stmt stmtTail | while e do stmt | begin list end | s\nstmtTail -> else stmt | ε\nlist -> stmt listTail\nlistTail -> ; list | ε', input: 'while e do begin s ; s end' },
 ];
 const LL_CUSTOM = '__custom__';
+
+const FF_PRESETS = [
+  { name: 'Vídeo · S → S S + | S S - | a', g: 'S -> S S + | S S - | a' },
+  { name: 'Vídeo · expr, plus, term, mult, fact', g: 'expr -> term plus\nplus -> + term plus | ε\nterm -> fact mult\nmult -> * fact mult | ε\nfact -> ( expr ) | id' },
+  { name: 'Aho 4.2.1 · S → S S + | S S * | a', g: 'S -> S S + | S S * | a' },
+  { name: 'Treino · S → A c', g: 'S -> A c\nA -> a A | ε' },
+  { name: 'Treino · S → A B c', g: 'S -> A B c\nA -> a | ε\nB -> b | ε' },
+  { name: 'Treino · tudo anulável', g: 'S -> A B C\nA -> a | ε\nB -> b | ε\nC -> c | ε' },
+  { name: 'Parênteses · S → ( S ) S | ε', g: 'S -> ( S ) S | ε' },
+  { name: 'Expressões com recursão à esquerda', g: 'E -> E + T | T\nT -> T * F | F\nF -> ( E ) | id' },
+  { name: 'Aho 4.2.2a · S → 0 S 1 | 0 1', g: 'S -> 0 S 1 | 0 1' },
+  { name: 'Aho 4.2.2b · notação prefixa', g: 'S -> + S S | * S S | a' },
+  { name: 'Aho 4.2.2c · S → S ( S ) S | ε', g: 'S -> S ( S ) S | ε' },
+  { name: 'Aho 4.2.2e · listas ( L )', g: 'S -> ( L ) | a\nL -> L , S | S' },
+  { name: 'Dangling else', g: "S -> i E t S S' | a\nS' -> e S | ε\nE -> b" },
+  { name: 'S → A a A b | B b B a', g: 'S -> A a A b | B b B a\nA -> ε\nB -> ε' },
+  { name: 'FOLLOW encadeado · S → a B D h', g: 'S -> a B D h\nB -> c C\nC -> b C | ε\nD -> E F\nE -> g | ε\nF -> f | ε' },
+  { name: 'Comandos · if/else e atribuição', g: 'C -> if E then C R | id = E\nR -> else C | ε\nE -> id T\nT -> + id T | ε' },
+  { name: 'Aho 4.2.2g · expressões booleanas', g: 'bexpr -> bexpr or bterm | bterm\nbterm -> bterm and bfactor | bfactor\nbfactor -> not bfactor | ( bexpr ) | true | false' },
+  { name: 'Aho 4.3.1 · expressões regulares', g: 'rexpr -> rexpr + rterm | rterm\nrterm -> rterm rfactor | rfactor\nrfactor -> rfactor * | rprimary\nrprimary -> a | b' },
+  { name: 'Aho Fig. 4.24 · comandos if/while/begin', g: 'stmt -> if e then stmt stmtTail | while e do stmt | begin list end | s\nstmtTail -> else stmt | ε\nlist -> stmt listTail\nlistTail -> ; list | ε' },
+  { name: 'Desafio · A → B C c | g D B', g: 'A -> B C c | g D B\nB -> b C D E | ε\nC -> D a B | c a\nD -> d D | ε\nE -> g A f | c' },
+];
 
 const PR_PRESETS = [
   { name: 'Simples · E → E + T | T', g: 'E -> E + T | T\nT -> id', input: 'id + id' },
@@ -639,6 +707,14 @@ const Q = [
   [5, 'Comparado ao LL(1), o LR:', ['reconhece uma classe menor de gramáticas', 'reconhece uma classe maior e aceita recursão à esquerda', 'exige gramática fatorada', 'usa derivação mais à esquerda'], 1, 'Bottom-up/LR é mais poderoso: não precisa eliminar recursão à esquerda nem fatorar (Aula 11).'],
   [5, 'Que conflitos podem aparecer num analisador LR?', ['FIRST/FIRST e FIRST/FOLLOW', 'shift/reduce e reduce/reduce', 'só de precedência', 'nenhum'], 1, 'Shift/reduce: não sabe se empilha ou reduz. Reduce/reduce: há dois handles possíveis.'],
   [5, 'YACC e Bison geram analisadores do tipo:', ['LL(1)', 'descida recursiva', 'LALR(1)', 'precedência de operadores'], 2, 'Geradores automáticos de analisador sintático usam LALR (Aula 06: "LR(1), LALR, YACC/BISON").'],
+  // FIRST e FOLLOW (calculadas)
+  [2, 'Em S → S S + | S S - | a, qual é o FOLLOW(S)?', ['{ $, +, - }', '{ $, a, +, - }', '{ a }', '{ $ }'], 1, 'O $ entra porque S é o inicial. Em <code>S → S S +</code>, o 1º S tem outro S como vizinho, então entra FIRST(S) = {a}; o 2º S tem o + depois. Em <code>S → S S -</code> entra o -.'],
+  [2, 'Em S → A c, A → a A | ε, qual é o FOLLOW(A)?', ['{ c }', '{ c, $ }', '{ a, c }', '{ $ }'], 0, 'Depois de A vem o terminal c, que nunca some: A não chega ao fim da entrada e não recebe $. Em <code>A → a A</code> o A está no fim, mas herda do próprio A, sem nada novo.'],
+  [2, 'Em S → A B, A → a | ε, B → b | ε, qual é o FIRST(S)?', ['{ a }', '{ a, b }', '{ a, b, ε }', '{ ε }'], 2, 'A dá o a. Como A pode virar ε, olha-se o B, que dá o b. Como B também pode virar ε, o lado direito inteiro some e o ε entra.'],
+  [2, 'Em A → α B β, quando o FOLLOW(A) entra no FOLLOW(B)?', ['sempre', 'quando β é vazio ou pode virar ε', 'quando β começa com terminal', 'nunca: FOLLOW(A) só serve para A'], 1, 'Se B fica no fim (ou tudo que vem depois dele some), o que vem depois de A também pode vir depois de B: B herda o FOLLOW(A).'],
+  [2, 'Em S → a B D h, B → c C, C → b C | ε, D → E F, E → g | ε, F → f | ε, qual é o FOLLOW(B)?', ['{ h }', '{ g, f }', '{ g, f, h }', '{ c, $ }'], 2, 'Depois de B vem D: entra FIRST(D) − ε = { g, f }. Como D pode virar ε, o próximo símbolo é o h, que também entra.'],
+  [2, 'Em E → T E\', E\' → + T E\' | ε, T → id, qual é o FOLLOW(E\')?', ['{ +, $ }', '{ $ }', '{ ), $ }', '{ +, ), $ }'], 1, 'E\' está no fim de <code>E → T E\'</code> e herda FOLLOW(E) = { $ }. Sem a produção F → ( E ) não há ) nessa gramática. O + vai para o FOLLOW(T), não para o de E\'.'],
+  [2, 'Em S → ( S ) S | ε, qual é o FOLLOW(S)?', ['{ $ }', '{ ), $ }', '{ (, ), $ }', '{ ) }'], 1, 'O $ entra porque S é o inicial. O 1º S tem o ) depois. O 2º S está no fim e herda o FOLLOW(S), sem nada novo.'],
 ];
 
 /* ===================== UTIL ===================== */
@@ -660,11 +736,14 @@ function grammarText(g) {
 function mark(el, cls) { el.classList.remove('ok', 'bad', 'shown'); if (cls) el.classList.add(cls); }
 
 /* ===================== TABS ===================== */
-const VIEWS = ['questoes', 'll1', 'precedencia'];
+const VIEWS = ['questoes', 'ff', 'll1', 'precedencia'];
 function showView(v) {
   if (!VIEWS.includes(v)) v = 'questoes';
-  VIEWS.forEach(x => { $('view-' + x).hidden = x !== v; $('tab-' + x).setAttribute('aria-selected', String(x === v)); });
+  const sec = v === 'ff' ? 'll1' : v;
+  ['questoes', 'll1', 'precedencia'].forEach(x => { $('view-' + x).hidden = x !== sec; });
+  VIEWS.forEach(x => $('tab-' + x).setAttribute('aria-selected', String(x === v)));
   closePop();
+  if (sec === 'll1') setLLMode(v === 'ff' ? 'ff' : 'll');
   store.set('view', v);
 }
 document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => { showView(b.dataset.view); try { history.replaceState(null, '', '#' + b.dataset.view); } catch (e) {} }));
@@ -727,7 +806,25 @@ $('q-reset').addEventListener('click', () => {
 });
 
 /* ===================== LL(1) ===================== */
-const LL = { g: null, res: null, cells: {}, trace: [], shown: 0 };
+const LL = { g: null, res: null, cells: {}, trace: [], shown: 0, mode: null };
+const llPresets = () => LL.mode === 'ff' ? FF_PRESETS : LL_PRESETS;
+const LL_DESC = $('ll-desc').innerHTML;
+function setLLMode(mode) {
+  if (LL.mode === mode && LL.g) return;
+  LL.mode = mode;
+  const ff = mode === 'ff';
+  $('ll-h2').textContent = ff ? 'FIRST e FOLLOW' : 'Tabela preditiva LL(1)';
+  $('ll-desc').innerHTML = ff
+    ? 'Treino só dos conjuntos: calcule FIRST e FOLLOW de cada não-terminal. Vale para qualquer gramática, mesmo com recursão à esquerda. Escreva como <code>a, +, $</code> e use <code>ε</code> ou <code>eps</code> para vazio. Depois de corrigir, abra “De onde veio cada símbolo”.'
+    : LL_DESC;
+  $('ll-s2').hidden = ff; $('ll-s4').hidden = ff; $('ll-is-row').hidden = ff;
+  $('ll-s3-title').innerHTML = ff ? '<span class="step">PASSO 2</span>Correção' : '<span class="step">PASSO 3</span>A gramática é LL(1)?';
+  fillPresetSelect($('ll-preset'), llPresets());
+  const key = ff ? 'ffp' : 'llp', def = ff ? '0' : '7';
+  let v = store.get(key, def); if (v === LL_CUSTOM || !llPresets()[+v]) v = def;
+  $('ll-preset').value = v; $('ll-err').hidden = true;
+  loadLL(llPresets()[+v].g, llPresets()[+v]);
+}
 const popEl = $('pop');
 let popFor = null;
 
@@ -761,7 +858,7 @@ function loadLL(text, preset) {
   tb.querySelectorAll('.llcell').forEach(b => { renderCell(b); b.addEventListener('click', e => { e.stopPropagation(); openPop(b); }); });
   $('ll-is').value = ''; mark($('ll-is'));
   $('ll-summary').hidden = true;
-  $('ll-input').value = preset ? preset.input : '';
+  $('ll-input').value = (preset && preset.input) || '';
   resetTrace('ll');
 }
 function renderCell(b) {
@@ -797,6 +894,14 @@ function conflictHtml(res, g) {
     `<li><code>M[${esc(c.A)}, ${esc(c.t)}]</code> recebe ${c.cell.map(e => `<code>${esc(prodStr(g.prods[e.pi]))}</code> (pelo ${e.via})`).join(' e ')}: conflito <strong>${esc(c.kind)}</strong>.</li>`).join('') + '</ul>';
 }
 
+function reasonsHtml(g, res) {
+  const R = computeReasons(g, res), order = [...g.terms, '$'];
+  const rank = t => t === EPS ? 1e6 : order.indexOf(t);
+  const block = (label, n, map) => `<li><code>${label}(${esc(n)}) = { ${esc(fmtSet(new Set(map.keys()), order))} }</code><ul>` +
+    [...map].sort((a, b) => rank(a[0]) - rank(b[0])).map(([t, why]) => `<li><code>${esc(t)}</code>: ${esc(why)}</li>`).join('') + '</ul></li>';
+  return `<details class="why"><summary>De onde veio cada símbolo</summary><ul>${g.nts.map(n => block('FIRST', n, R.first[n]) + block('FOLLOW', n, R.follow[n])).join('')}</ul></details>`;
+}
+
 function checkLL(reveal) {
   const { g, res } = LL; const order = [...g.terms, '$'];
   let sOk = 0, sTot = 0, cOk = 0, cTot = 0;
@@ -808,34 +913,36 @@ function checkLL(reveal) {
       mark(inp.parentElement, good ? 'ok' : 'bad');
     });
   });
-  document.querySelectorAll('#ll-table .llcell').forEach(b => {
+  if (LL.mode !== 'ff') document.querySelectorAll('#ll-table .llcell').forEach(b => {
     const key = b.dataset.nt + '\u0001' + b.dataset.col;
     const exp = new Set(res.M[b.dataset.nt][b.dataset.col].map(e => e.pi)); cTot++;
     if (reveal) { LL.cells[key] = new Set(exp); renderCell(b); mark(b.parentElement, 'shown'); return; }
     const good = setEq(LL.cells[key], exp); if (good) cOk++;
     mark(b.parentElement, good ? 'ok' : 'bad');
   });
+  const ff = LL.mode === 'ff';
   const expIs = res.conflicts.length ? 'nao' : 'sim';
   const sel = $('ll-is');
-  if (reveal) { sel.value = expIs; mark(sel, 'shown'); }
-  else mark(sel, sel.value === expIs ? 'ok' : 'bad');
+  if (!ff) { if (reveal) { sel.value = expIs; mark(sel, 'shown'); } else mark(sel, sel.value === expIs ? 'ok' : 'bad'); }
   const sum = $('ll-summary'); sum.hidden = false;
-  sum.innerHTML = (reveal ? '<strong>Resposta preenchida.</strong> Células em amarelo foram reveladas.' :
-    `<strong>FIRST/FOLLOW: ${sOk} de ${sTot} · Tabela: ${cOk} de ${cTot} células · LL(1)? ${sel.value === expIs ? 'certo' : 'errado'}</strong>`) + conflictHtml(res, g);
+  const head = reveal ? '<strong>Resposta preenchida.</strong> Os campos em amarelo foram revelados.'
+    : ff ? `<strong>FIRST/FOLLOW: ${sOk} de ${sTot} conjuntos certos</strong>`
+    : `<strong>FIRST/FOLLOW: ${sOk} de ${sTot} · Tabela: ${cOk} de ${cTot} células · LL(1)? ${sel.value === expIs ? 'certo' : 'errado'}</strong>`;
+  sum.innerHTML = head + (ff ? '' : conflictHtml(res, g)) + reasonsHtml(g, res);
 }
 $('ll-check').addEventListener('click', () => checkLL(false));
 $('ll-show').addEventListener('click', () => checkLL(true));
 $('ll-clear').addEventListener('click', () => {
   const sel = $('ll-preset').value;
-  const p = sel === LL_CUSTOM ? null : LL_PRESETS[+sel];
+  const p = sel === LL_CUSTOM ? null : llPresets()[+sel];
   loadLL($('ll-text').value, p);
 });
 $('ll-is').addEventListener('change', () => mark($('ll-is')));
 $('ll-preset').addEventListener('change', () => {
   const v = $('ll-preset').value;
-  store.set('llp', v);
+  store.set(LL.mode === 'ff' ? 'ffp' : 'llp', v);
   if (v === LL_CUSTOM) { $('ll-custom').open = true; $('ll-text').focus(); return; }
-  $('ll-err').hidden = true; loadLL(LL_PRESETS[+v].g, LL_PRESETS[+v]);
+  $('ll-err').hidden = true; loadLL(llPresets()[+v].g, llPresets()[+v]);
 });
 $('ll-use').addEventListener('click', () => {
   try { loadLL($('ll-text').value, null); $('ll-preset').value = LL_CUSTOM; $('ll-err').hidden = true; }
@@ -948,11 +1055,9 @@ $('pr-use').addEventListener('click', () => {
 });
 
 /* ===================== INÍCIO ===================== */
-fillPresetSelect($('ll-preset'), LL_PRESETS);
 fillPresetSelect($('pr-preset'), PR_PRESETS);
+setLLMode('ll');
 {
-  let v = store.get('llp', '7'); if (v === LL_CUSTOM || !LL_PRESETS[+v]) v = '7';
-  $('ll-preset').value = v; loadLL(LL_PRESETS[+v].g, LL_PRESETS[+v]);
   let w = store.get('prp', '1'); if (w === LL_CUSTOM || !PR_PRESETS[+w]) w = '1';
   $('pr-preset').value = w; loadPR(PR_PRESETS[+w].g, PR_PRESETS[+w]);
 }
