@@ -1,0 +1,963 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Treino de Compiladores: tabela preditiva LL(1), tabela de precedência de operadores e questões objetivas, com correção automática.">
+<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>Pilha e Tabela</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: sticky header with three tabs; each tab is a single working column of "folhas" (worksheets) */
+:root {
+  --bg: #F3F5F1; --surface: #FFFFFF; --surface-2: #E9EEE8; --ink: #17201C; --muted: #5A665F; --line: #D3DBD3;
+  --accent: #0E6B5C; --accent-ink: #FFFFFF; --accent-soft: #DCEFE9;
+  --ok: #1D7A39; --ok-soft: #E0F3E4; --bad: #B42318; --bad-soft: #FBE3DF; --warn: #8A5D00; --warn-soft: #FAEFD2;
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0E1412; --surface: #151D1A; --surface-2: #1D2824; --ink: #E3ECE7; --muted: #93A29B; --line: #2B3833;
+  --accent: #3CC4A8; --accent-ink: #052019; --accent-soft: #15382F;
+  --ok: #57D98A; --ok-soft: #12301F; --bad: #F7837A; --bad-soft: #3A1714; --warn: #F2C14E; --warn-soft: #382B0C;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0E1412; --surface: #151D1A; --surface-2: #1D2824; --ink: #E3ECE7; --muted: #93A29B; --line: #2B3833;
+  --accent: #3CC4A8; --accent-ink: #052019; --accent-soft: #15382F;
+  --ok: #57D98A; --ok-soft: #12301F; --bad: #F7837A; --bad-soft: #3A1714; --warn: #F2C14E; --warn-soft: #382B0C;
+  color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.5; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+.wrap { max-width: 1080px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+header.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); }
+header.top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding-block: 12px; }
+.brand { display: flex; align-items: baseline; gap: 10px; }
+.brand h1 { font-family: var(--f-display); font-weight: 800; font-size: 1.45rem; margin: 0; letter-spacing: -0.01em; }
+.brand .stack { font-family: var(--f-mono); font-size: .75rem; color: var(--muted); }
+nav.tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+nav.tabs button { font: 500 .9rem var(--f-body); border: 1px solid transparent; background: transparent; color: var(--muted); padding: 7px 12px; border-radius: 8px; cursor: pointer; }
+nav.tabs button:hover { color: var(--ink); background: var(--surface-2); }
+nav.tabs button[aria-selected="true"] { color: var(--accent-ink); background: var(--accent); }
+
+main { padding-block: 24px 64px; }
+section.view { display: grid; gap: 20px; }
+.intro { display: grid; gap: 4px; }
+.intro h2 { font-family: var(--f-display); font-weight: 800; font-size: 1.6rem; margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+.intro p { margin: 0; color: var(--muted); max-width: 68ch; }
+
+.sheet { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: grid; gap: 14px; min-width: 0; }
+.sheet > h3 { margin: 0; font-family: var(--f-display); font-weight: 600; font-size: 1.1rem; display: flex; align-items: baseline; gap: 10px; }
+.sheet > h3 .step { font-family: var(--f-mono); font-size: .75rem; color: var(--accent); letter-spacing: .04em; }
+.hint { color: var(--muted); font-size: .88rem; margin: 0; max-width: 72ch; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+label.field { display: grid; gap: 4px; font-size: .8rem; color: var(--muted); font-weight: 500; letter-spacing: .02em; }
+select, input[type="text"], textarea { font: 400 .92rem var(--f-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+textarea, input.mono { font-family: var(--f-mono); font-size: .88rem; }
+select:focus-visible, input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.btn { font: 600 .88rem var(--f-body); border-radius: 8px; padding: 8px 14px; cursor: pointer; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.ghost { background: transparent; }
+.btn:disabled { opacity: .45; cursor: default; }
+
+.grammar { font-family: var(--f-mono); font-size: .95rem; background: var(--surface-2); border-radius: 8px; padding: 12px 14px; white-space: pre-wrap; overflow-x: auto; line-height: 1.7; }
+.grammar .lbl { display: block; font-family: var(--f-body); font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 4px; }
+.gpair { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+details.custom summary { cursor: pointer; color: var(--accent); font-weight: 500; font-size: .9rem; }
+details.custom[open] summary { margin-bottom: 10px; }
+details.custom .box { display: grid; gap: 8px; }
+details.custom textarea { width: 100%; min-height: 120px; resize: vertical; }
+.err { color: var(--bad); font-size: .88rem; margin: 0; }
+
+.scroll { overflow-x: auto; min-width: 0; }
+table.grid { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+table.grid th, table.grid td { border: 1px solid var(--line); padding: 0; }
+table.grid thead th { font-family: var(--f-mono); font-weight: 600; font-size: .88rem; background: var(--surface-2); padding: 6px 10px; text-align: center; }
+table.grid tbody th { font-family: var(--f-mono); font-weight: 600; font-size: .9rem; background: var(--surface-2); padding: 6px 12px; text-align: left; white-space: nowrap; }
+table.grid thead th.corner { font-family: var(--f-body); font-size: .72rem; color: var(--muted); font-weight: 500; }
+
+table.sets td { padding: 4px; }
+table.sets input { width: 100%; min-width: 150px; border: 1px solid transparent; background: transparent; font-family: var(--f-mono); }
+table.sets input:hover { border-color: var(--line); }
+
+.llcell { display: block; width: 100%; min-width: 7.2rem; min-height: 40px; padding: 6px 8px; background: transparent; border: 0; color: var(--ink); font: 400 .82rem var(--f-mono); text-align: left; cursor: pointer; }
+.llcell:hover { background: var(--accent-soft); }
+.llcell .empty { color: var(--line); }
+.llcell .p { display: block; white-space: nowrap; }
+table.prec select { border: 0; border-radius: 0; background: transparent; font: 600 .92rem var(--f-mono); padding: 8px 6px; min-width: 4.4rem; text-align: center; cursor: pointer; }
+
+.ok { background: var(--ok-soft) !important; box-shadow: inset 0 0 0 2px var(--ok); }
+.bad { background: var(--bad-soft) !important; box-shadow: inset 0 0 0 2px var(--bad); }
+.shown { background: var(--warn-soft) !important; }
+
+.summary { border-radius: 10px; padding: 12px 14px; background: var(--surface-2); display: grid; gap: 6px; font-size: .92rem; }
+.summary strong { font-family: var(--f-display); font-weight: 600; }
+.summary ul { margin: 0; padding-left: 18px; }
+.summary code, .hint code, .exp code { font-family: var(--f-mono); font-size: .86em; }
+
+#pop { position: absolute; z-index: 20; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.18); padding: 10px; display: grid; gap: 6px; min-width: 220px; max-width: calc(100vw - 32px); }
+#pop .ttl { font: 600 .8rem var(--f-mono); color: var(--muted); }
+#pop label { display: flex; gap: 8px; align-items: center; font: 400 .88rem var(--f-mono); padding: 4px 2px; cursor: pointer; }
+#pop .row { justify-content: flex-end; margin-top: 4px; }
+
+table.trace { border-collapse: collapse; width: 100%; font-size: .86rem; }
+table.trace th { text-align: left; font-size: .72rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 600; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.trace td { padding: 6px 10px; border-bottom: 1px solid var(--line); font-family: var(--f-mono); white-space: nowrap; }
+table.trace td.act { font-family: var(--f-body); white-space: normal; min-width: 14rem; }
+table.trace tr.okrow td { color: var(--ok); font-weight: 600; }
+table.trace tr.badrow td { color: var(--bad); font-weight: 600; }
+table.trace td.n { color: var(--muted); }
+
+/* Quiz */
+.quizbar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 500 .82rem var(--f-body); border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.score { font-family: var(--f-mono); font-size: .85rem; color: var(--muted); }
+.score b { color: var(--ink); font-size: 1rem; }
+.meter { height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .25s; }
+.qlist { display: grid; gap: 12px; }
+.q { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: grid; gap: 10px; }
+.q .meta { display: flex; gap: 10px; align-items: baseline; font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; }
+.q .meta .num { font-family: var(--f-mono); color: var(--accent); }
+.q .stem { font-weight: 500; font-size: 1rem; margin: 0; max-width: 75ch; }
+.opts { display: grid; gap: 6px; }
+.opt { display: flex; gap: 10px; align-items: flex-start; text-align: left; font: 400 .93rem var(--f-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; cursor: pointer; }
+.opt:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+.opt:disabled { cursor: default; }
+.opt .k { font: 600 .8rem var(--f-mono); color: var(--muted); padding-top: 2px; }
+.opt.right { background: var(--ok-soft); border-color: var(--ok); }
+.opt.wrong { background: var(--bad-soft); border-color: var(--bad); }
+.exp { font-size: .9rem; border-left: 3px solid var(--accent); padding: 4px 0 4px 12px; color: var(--ink); max-width: 75ch; }
+.exp b.v-ok { color: var(--ok); } .exp b.v-bad { color: var(--bad); }
+
+@media (max-width: 560px) {
+  .brand h1 { font-size: 1.25rem; }
+  .sheet { padding: 14px; }
+  .intro h2 { font-size: 1.35rem; }
+}
+@media (prefers-reduced-motion: reduce) { .meter i { transition: none; } }
+</style>
+
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><h1>Pilha e Tabela</h1><span class="stack">$ E' T ← topo</span></div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" id="tab-questoes" data-view="questoes" aria-selected="true">Questões objetivas</button>
+      <button role="tab" id="tab-ll1" data-view="ll1" aria-selected="false">Tabela preditiva LL(1)</button>
+      <button role="tab" id="tab-precedencia" data-view="precedencia" aria-selected="false">Tabela de precedência</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+<!-- ========== QUESTÕES ========== -->
+<section class="view" id="view-questoes">
+  <div class="intro">
+    <h2>Questões objetivas</h2>
+    <p>Cobrem GLC, derivações, top-down, LL(1), bottom-up, precedência de operadores e LR, no vocabulário dos slides das aulas. A resposta aparece assim que você escolhe uma alternativa.</p>
+  </div>
+  <div class="sheet">
+    <div class="quizbar">
+      <div class="chips" id="chips"></div>
+      <div class="row">
+        <button class="btn ghost" id="q-shuffle">Embaralhar</button>
+        <button class="btn ghost" id="q-reset">Zerar respostas</button>
+      </div>
+    </div>
+    <div class="score" id="score"></div>
+    <div class="meter"><i id="meter"></i></div>
+  </div>
+  <div class="qlist" id="qlist"></div>
+</section>
+
+<!-- ========== LL(1) ========== -->
+<section class="view" id="view-ll1" hidden>
+  <div class="intro">
+    <h2>Tabela preditiva LL(1)</h2>
+    <p>Calcule FIRST e FOLLOW, preencha M[A, t] e diga se a gramática é LL(1). Clique numa célula para escolher a produção; marque duas se houver conflito. Escreva os conjuntos como <code>( , id</code> e use <code>ε</code> ou <code>eps</code> para vazio.</p>
+  </div>
+
+  <div class="sheet">
+    <div class="row">
+      <label class="field" style="flex:1 1 260px">Exercício
+        <select id="ll-preset"></select>
+      </label>
+    </div>
+    <div class="gpair" id="ll-grammar"></div>
+    <details class="custom" id="ll-custom">
+      <summary>Usar minha própria gramática</summary>
+      <div class="box">
+        <p class="hint">Uma regra por linha, símbolos separados por espaço. O primeiro lado esquerdo é o símbolo inicial. Ex.: <code>E' -&gt; + T E' | ε</code>. A gramática já precisa estar sem recursão à esquerda e fatorada.</p>
+        <textarea id="ll-text" spellcheck="false"></textarea>
+        <div class="row"><button class="btn" id="ll-use">Montar com esta gramática</button></div>
+        <p class="err" id="ll-err" hidden></p>
+      </div>
+    </details>
+  </div>
+
+  <div class="sheet">
+    <h3><span class="step">PASSO 1</span>FIRST e FOLLOW</h3>
+    <div class="scroll"><table class="grid sets" id="ll-sets"></table></div>
+  </div>
+
+  <div class="sheet">
+    <h3><span class="step">PASSO 2</span>Tabela M[A, t]</h3>
+    <p class="hint">Linhas: não-terminais. Colunas: terminais e $. A → α vai em M[A, t] para cada t ∈ FIRST(α); se α ⇒* ε, vai também em cada t ∈ FOLLOW(A).</p>
+    <div class="scroll"><table class="grid" id="ll-table"></table></div>
+  </div>
+
+  <div class="sheet">
+    <h3><span class="step">PASSO 3</span>A gramática é LL(1)?</h3>
+    <div class="row">
+      <select id="ll-is">
+        <option value="">Escolha…</option>
+        <option value="sim">Sim, nenhuma célula tem duas produções</option>
+        <option value="nao">Não, existe conflito</option>
+      </select>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="ll-check">Corrigir</button>
+      <button class="btn" id="ll-show">Mostrar resposta</button>
+      <button class="btn ghost" id="ll-clear">Limpar</button>
+    </div>
+    <div class="summary" id="ll-summary" hidden></div>
+  </div>
+
+  <div class="sheet">
+    <h3><span class="step">PASSO 4</span>Simulação com pilha</h3>
+    <p class="hint">Faça no papel e revele passo a passo para conferir. A pilha aparece com o topo à esquerda, como na Aula 10.</p>
+    <div class="row">
+      <label class="field" style="flex:1 1 220px">Cadeia de entrada
+        <input type="text" class="mono" id="ll-input" spellcheck="false">
+      </label>
+      <div class="row" style="align-self:flex-end">
+        <button class="btn" id="ll-step">Próximo passo</button>
+        <button class="btn" id="ll-all">Mostrar tudo</button>
+        <button class="btn ghost" id="ll-restart">Reiniciar</button>
+      </div>
+    </div>
+    <div class="scroll"><table class="trace" id="ll-trace"></table></div>
+  </div>
+</section>
+
+<!-- ========== PRECEDÊNCIA ========== -->
+<section class="view" id="view-precedencia" hidden>
+  <div class="intro">
+    <h2>Tabela de precedência de operadores</h2>
+    <p>Método mecânico: verifique se é gramática de operadores, calcule FIRSTVT e LASTVT e preencha as relações. A linha é o terminal no topo da pilha e a coluna é o terminal na entrada.</p>
+  </div>
+
+  <div class="sheet">
+    <div class="row">
+      <label class="field" style="flex:1 1 260px">Exercício
+        <select id="pr-preset"></select>
+      </label>
+    </div>
+    <div class="gpair" id="pr-grammar"></div>
+    <details class="custom" id="pr-custom">
+      <summary>Usar minha própria gramática</summary>
+      <div class="box">
+        <p class="hint">Uma regra por linha, símbolos separados por espaço. A tabela será calculada pelo método mecânico.</p>
+        <textarea id="pr-text" spellcheck="false"></textarea>
+        <div class="row"><button class="btn" id="pr-use">Montar com esta gramática</button></div>
+        <p class="err" id="pr-err" hidden></p>
+      </div>
+    </details>
+  </div>
+
+  <div class="sheet">
+    <h3><span class="step">PASSO 1</span>É gramática de operadores?</h3>
+    <p class="hint">Condições: nenhuma produção vazia (ε) e nenhum lado direito com dois não-terminais lado a lado.</p>
+    <div class="row">
+      <select id="pr-isop">
+        <option value="">Escolha…</option>
+        <option value="sim">Sim</option>
+        <option value="nao">Não</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="sheet" id="pr-sets-sheet">
+    <h3><span class="step">PASSO 2</span>FIRSTVT e LASTVT</h3>
+    <p class="hint">FIRSTVT nunca tem ε. Em <code>A → B a …</code> o terminal <code>a</code> entra no FIRSTVT(A); em <code>A → … a B</code> ele entra no LASTVT(A).</p>
+    <div class="scroll"><table class="grid sets" id="pr-sets"></table></div>
+  </div>
+
+  <div class="sheet">
+    <h3><span class="step" id="pr-step3">PASSO 3</span>Relações de precedência</h3>
+    <p class="hint" id="pr-rules"><code>a B</code> → a &lt;· FIRSTVT(B) · <code>B b</code> → LASTVT(B) ·&gt; b · <code>a b</code> ou <code>a B b</code> → a ·=· b · $ &lt;· FIRSTVT(S) e LASTVT(S) ·&gt; $. Se uma célula receber duas relações, escolha “conflito”.</p>
+    <div class="scroll"><table class="grid prec" id="pr-table"></table></div>
+    <div class="row">
+      <button class="btn primary" id="pr-check">Corrigir</button>
+      <button class="btn" id="pr-show">Mostrar resposta</button>
+      <button class="btn ghost" id="pr-clear">Limpar</button>
+    </div>
+    <div class="summary" id="pr-summary" hidden></div>
+  </div>
+
+  <div class="sheet">
+    <h3><span class="step">PASSO 4</span>Simulação empilha-reduz</h3>
+    <p class="hint">Compare o terminal mais ao topo da pilha (a) com o da entrada (b): <code>a &lt;· b</code> ou <code>a ·=· b</code> empilha; <code>a ·&gt; b</code> reduz o handle. Como o método só compara terminais, todo handle reduzido vira o símbolo inicial na pilha, como nas Aulas 13 e 14.</p>
+    <div class="row">
+      <label class="field" style="flex:1 1 220px">Cadeia de entrada
+        <input type="text" class="mono" id="pr-input" spellcheck="false">
+      </label>
+      <div class="row" style="align-self:flex-end">
+        <button class="btn" id="pr-step">Próximo passo</button>
+        <button class="btn" id="pr-all">Mostrar tudo</button>
+        <button class="btn ghost" id="pr-restart">Reiniciar</button>
+      </div>
+    </div>
+    <div class="scroll"><table class="trace" id="pr-trace"></table></div>
+  </div>
+</section>
+
+</main>
+
+<div id="pop" hidden></div>
+
+<script>
+/* ===================== ALGORITMOS ===================== */
+const EPS = 'ε';
+const isEpsTok = s => /^(ε|eps|&|λ)$/i.test(s);
+
+function parseGrammar(text) {
+  const prods = [], nts = [];
+  const lines = text.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'));
+  for (const line of lines) {
+    const parts = line.split(/->|→/);
+    if (parts.length < 2) throw new Error('Falta "->" na linha: ' + line);
+    const lhs = parts[0].trim();
+    if (!lhs || /\s/.test(lhs)) throw new Error('Lado esquerdo inválido na linha: ' + line);
+    if (!nts.includes(lhs)) nts.push(lhs);
+    for (const alt of parts.slice(1).join('->').split('|')) {
+      const rhs = alt.trim().split(/\s+/).filter(s => s && !isEpsTok(s));
+      prods.push({ lhs, rhs });
+    }
+  }
+  if (!prods.length) throw new Error('A gramática está vazia.');
+  const terms = [];
+  for (const p of prods) for (const s of p.rhs) if (!nts.includes(s) && !terms.includes(s)) terms.push(s);
+  return { prods, nts, terms, start: nts[0] };
+}
+
+const prodStr = p => p.lhs + ' → ' + (p.rhs.length ? p.rhs.join(' ') : EPS);
+
+function computeLL1(g) {
+  const isNT = s => g.nts.includes(s);
+  const FIRST = {}; g.nts.forEach(n => FIRST[n] = new Set());
+  const firstSeq = seq => {
+    const r = new Set();
+    for (const X of seq) {
+      if (!isNT(X)) { r.add(X); return r; }
+      for (const t of FIRST[X]) if (t !== EPS) r.add(t);
+      if (!FIRST[X].has(EPS)) return r;
+    }
+    r.add(EPS); return r;
+  };
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const p of g.prods) for (const t of firstSeq(p.rhs)) if (!FIRST[p.lhs].has(t)) { FIRST[p.lhs].add(t); changed = true; }
+  }
+  const FOLLOW = {}; g.nts.forEach(n => FOLLOW[n] = new Set());
+  FOLLOW[g.start].add('$');
+  changed = true;
+  while (changed) {
+    changed = false;
+    for (const p of g.prods) p.rhs.forEach((B, i) => {
+      if (!isNT(B)) return;
+      const f = firstSeq(p.rhs.slice(i + 1));
+      const add = t => { if (!FOLLOW[B].has(t)) { FOLLOW[B].add(t); changed = true; } };
+      for (const t of f) if (t !== EPS) add(t);
+      if (f.has(EPS)) for (const t of FOLLOW[p.lhs]) add(t);
+    });
+  }
+  const cols = [...g.terms, '$'];
+  const M = {};
+  g.nts.forEach(n => { M[n] = {}; cols.forEach(c => M[n][c] = []); });
+  const put = (A, t, pi, via) => { const cell = M[A][t]; if (!cell.some(e => e.pi === pi)) cell.push({ pi, via }); };
+  g.prods.forEach((p, pi) => {
+    const f = firstSeq(p.rhs);
+    for (const t of f) if (t !== EPS) put(p.lhs, t, pi, 'FIRST');
+    if (f.has(EPS)) for (const t of FOLLOW[p.lhs]) put(p.lhs, t, pi, 'FOLLOW');
+  });
+  const conflicts = [];
+  for (const A of g.nts) for (const t of cols) {
+    const cell = M[A][t];
+    if (cell.length > 1) {
+      const vias = new Set(cell.map(e => e.via));
+      const kind = vias.has('FOLLOW') && vias.has('FIRST') ? 'FIRST/FOLLOW' : vias.has('FIRST') ? 'FIRST/FIRST' : 'duas alternativas derivam ε';
+      conflicts.push({ A, t, cell, kind });
+    }
+  }
+  return { FIRST, FOLLOW, M, cols, conflicts, firstSeq };
+}
+
+function computePrec(g) {
+  const isNT = s => g.nts.includes(s), isT = s => !isNT(s);
+  const issues = [];
+  for (const p of g.prods) {
+    if (!p.rhs.length) issues.push('produção vazia: ' + prodStr(p));
+    for (let i = 0; i + 1 < p.rhs.length; i++)
+      if (isNT(p.rhs[i]) && isNT(p.rhs[i + 1])) issues.push(`não-terminais adjacentes (${p.rhs[i]} ${p.rhs[i + 1]}) em ${prodStr(p)}`);
+  }
+  const FV = {}, LV = {};
+  g.nts.forEach(n => { FV[n] = new Set(); LV[n] = new Set(); });
+  let changed = true;
+  const addTo = (S, x) => { if (!S.has(x)) { S.add(x); changed = true; } };
+  while (changed) {
+    changed = false;
+    for (const p of g.prods) {
+      const r = p.rhs, n = r.length; if (!n) continue;
+      if (isT(r[0])) addTo(FV[p.lhs], r[0]);
+      else { for (const x of FV[r[0]]) addTo(FV[p.lhs], x); if (n > 1 && isT(r[1])) addTo(FV[p.lhs], r[1]); }
+      if (isT(r[n - 1])) addTo(LV[p.lhs], r[n - 1]);
+      else { for (const x of LV[r[n - 1]]) addTo(LV[p.lhs], x); if (n > 1 && isT(r[n - 2])) addTo(LV[p.lhs], r[n - 2]); }
+    }
+  }
+  const cols = [...g.terms, '$'];
+  const rel = {}; cols.forEach(a => { rel[a] = {}; cols.forEach(b => rel[a][b] = new Set()); });
+  for (const p of g.prods) {
+    const r = p.rhs, n = r.length;
+    for (let i = 0; i + 1 < n; i++) {
+      const X = r[i], Y = r[i + 1];
+      if (isT(X) && isT(Y)) rel[X][Y].add('=');
+      if (i + 2 < n && isT(X) && isNT(Y) && isT(r[i + 2])) rel[X][r[i + 2]].add('=');
+      if (isT(X) && isNT(Y)) for (const b of FV[Y]) rel[X][b].add('<');
+      if (isNT(X) && isT(Y)) for (const a of LV[X]) rel[a][Y].add('>');
+    }
+  }
+  for (const b of FV[g.start]) rel['$'][b].add('<');
+  for (const a of LV[g.start]) rel[a]['$'].add('>');
+  return { FV, LV, rel, cols, issues };
+}
+
+function relFromRows(cols, rows) {
+  const rel = {}; cols.forEach(a => { rel[a] = {}; cols.forEach(b => rel[a][b] = new Set()); });
+  cols.forEach((a, i) => rows[i].trim().split(/\s+/).forEach((c, j) => { if (c !== '.') rel[a][cols[j]].add(c); }));
+  return rel;
+}
+
+function tokenize(str, terms) {
+  const ts = [...terms].sort((a, b) => b.length - a.length);
+  const out = []; let i = 0;
+  while (i < str.length) {
+    if (/\s/.test(str[i])) { i++; continue; }
+    const t = ts.find(t => str.startsWith(t, i));
+    if (t) { out.push(t); i += t.length; } else { out.push(str[i]); i++; }
+  }
+  return out;
+}
+
+function simLL(g, res, input) {
+  const inp = [...tokenize(input, g.terms), '$'];
+  const st = ['$', g.start]; let i = 0; const rows = [];
+  for (let k = 0; k < 400; k++) {
+    const top = st[st.length - 1], a = inp[i];
+    const row = { pilha: [...st].reverse().join(' '), ent: inp.slice(i).join(' '), acao: '', kind: '' };
+    if (top === '$' && a === '$') { row.acao = 'Aceitar ✓'; row.kind = 'ok'; rows.push(row); break; }
+    if (!g.nts.includes(top)) {
+      if (top === a) { row.acao = 'Casar ' + a + ' e avançar'; st.pop(); i++; }
+      else { row.acao = `Erro: topo é ${top}, mas a entrada tem ${a}`; row.kind = 'bad'; rows.push(row); break; }
+    } else {
+      const cell = res.M[top][a];
+      if (!cell) { row.acao = `Erro: “${a}” não é terminal da gramática`; row.kind = 'bad'; rows.push(row); break; }
+      if (!cell.length) { row.acao = `Erro: M[${top}, ${a}] está vazia`; row.kind = 'bad'; rows.push(row); break; }
+      if (cell.length > 1) { row.acao = `Conflito em M[${top}, ${a}]: há ${cell.length} produções e o analisador não sabe qual usar`; row.kind = 'bad'; rows.push(row); break; }
+      const p = g.prods[cell[0].pi];
+      row.acao = 'Expandir: ' + prodStr(p) + (p.rhs.length ? '' : ' (não empilha nada)');
+      st.pop(); for (let j = p.rhs.length - 1; j >= 0; j--) st.push(p.rhs[j]);
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+const RSYM = { '<': '<·', '=': '·=·', '>': '·>' };
+function simPrec(g, rel, input) {
+  const isNT = s => g.nts.includes(s);
+  const inp = [...tokenize(input, g.terms), '$'];
+  const st = [{ s: '$', nt: false }]; let i = 0; const rows = [];
+  for (let k = 0; k < 400; k++) {
+    const b = inp[i];
+    let j = st.length - 1; while (st[j].nt) j--;
+    const a = st[j].s;
+    const row = { pilha: st.map(x => x.s).join(' '), ent: inp.slice(i).join(' '), rel: '', acao: '', handle: '', kind: '' };
+    if (a === '$' && b === '$') {
+      if (st.length === 2 && st[1].nt) { row.acao = 'Aceitar ✓'; row.kind = 'ok'; }
+      else { row.acao = 'Erro: a pilha deveria ter só $ e um não-terminal'; row.kind = 'bad'; }
+      rows.push(row); break;
+    }
+    const r = rel[a] && rel[a][b];
+    if (!r) { row.acao = `Erro: “${b}” não é terminal da gramática`; row.kind = 'bad'; rows.push(row); break; }
+    if (!r.size) { row.rel = 'vazia'; row.acao = `Erro: a célula [${a}, ${b}] está vazia`; row.kind = 'bad'; rows.push(row); break; }
+    if (r.size > 1) { row.rel = [...r].map(x => RSYM[x]).join(' e '); row.acao = `Conflito: a célula [${a}, ${b}] tem mais de uma relação`; row.kind = 'bad'; rows.push(row); break; }
+    const rr = [...r][0];
+    row.rel = `${a} ${RSYM[rr]} ${b}`;
+    if (rr === '<' || rr === '=') { row.acao = 'Empilhar ' + b; st.push({ s: b, nt: false }); i++; rows.push(row); continue; }
+    let jj = j, ii = -1, fail = '';
+    for (;;) {
+      ii = jj - 1; while (ii >= 0 && st[ii].nt) ii--;
+      if (ii < 0) { fail = 'não foi possível achar o início do handle'; break; }
+      const r2 = rel[st[ii].s][st[jj].s];
+      if (r2.size === 1 && r2.has('<')) break;
+      if (r2.size === 1 && r2.has('=')) { jj = ii; continue; }
+      fail = `relação entre ${st[ii].s} e ${st[jj].s} não delimita o handle`; break;
+    }
+    if (fail) { row.acao = 'Erro: ' + fail; row.kind = 'bad'; rows.push(row); break; }
+    const h = st.slice(ii + 1);
+    row.handle = h.map(x => x.s).join(' ');
+    const p = g.prods.find(p => p.rhs.length === h.length && p.rhs.every((s, q) => h[q].nt ? isNT(s) : s === h[q].s));
+    if (!p) { row.acao = 'Erro: o handle não corresponde a nenhuma produção'; row.kind = 'bad'; rows.push(row); break; }
+    row.acao = 'Reduzir pela produção ' + prodStr(p);
+    st.splice(ii + 1); st.push({ s: g.start, nt: true });
+    rows.push(row);
+  }
+  return rows;
+}
+/*END-ALGO*/
+
+/* ===================== DADOS ===================== */
+const LL_PRESETS = [
+  { name: 'Aula 08 · Exercício 1', g: 'S -> a A\nA -> b | c', input: 'ab' },
+  { name: 'Aula 08 · Exercício 2', g: 'S -> a S | b', input: 'aaab' },
+  { name: 'Treino · ε no FOLLOW', g: 'S -> A c\nA -> a A | ε', input: 'aac' },
+  { name: 'Treino · S → B d', g: 'S -> B d\nB -> b B | ε', input: 'bbd' },
+  { name: 'Treino 1 · S → A B c', g: 'S -> A B c\nA -> a | ε\nB -> b | ε', input: 'bc' },
+  { name: 'Treino · S → A B', g: 'S -> A B\nA -> a A | ε\nB -> b B | c', input: 'aabc' },
+  { name: 'Treino · tudo anulável', g: 'S -> A B C\nA -> a | ε\nB -> b | ε\nC -> c | ε', input: 'ac' },
+  { name: 'Expressões + e * (clássica)', orig: 'E -> E + T | T\nT -> T * F | F\nF -> ( E ) | id', g: "E -> T E'\nE' -> + T E' | ε\nT -> F T'\nT' -> * F T' | ε\nF -> ( E ) | id", input: 'id + id * id' },
+  { name: 'Expressões - e /', orig: 'E -> E - T | T\nT -> T / F | F\nF -> ( E ) | id', g: "E -> T E'\nE' -> - T E' | ε\nT -> F T'\nT' -> / F T' | ε\nF -> ( E ) | id", input: 'id - ( id / id )' },
+  { name: 'Dangling else (Aula 10)', g: "S -> i E t S S' | a\nS' -> e S | ε\nE -> b", input: 'ibtaea' },
+  { name: 'Treino 2 · com conflito', g: 'S -> a S b | a b | c', input: 'aabb' },
+  { name: 'Treino 2 · depois de fatorar', orig: 'S -> a S b | a b | c', g: "S -> a S' | c\nS' -> S b | b", input: 'aabb' },
+  { name: 'Aho 4.2.2a · 0ⁿ1ⁿ (fatorar)', orig: 'S -> 0 S 1 | 0 1', g: "S -> 0 S'\nS' -> S 1 | 1", input: '000111' },
+  { name: 'Aho 4.2.2b · notação prefixa', g: 'S -> + S S | * S S | a', input: '+*aaa' },
+  { name: 'Aho 4.2.2c · parênteses (com conflito)', orig: 'S -> S ( S ) S | ε', g: "S -> S'\nS' -> ( S ) S S' | ε", input: '(()())' },
+  { name: 'Parênteses balanceados · S → ( S ) S | ε', g: 'S -> ( S ) S | ε', input: '(()())' },
+  { name: 'Aho 4.2.2e · listas ( L )', orig: 'S -> ( L ) | a\nL -> L , S | S', g: "S -> ( L ) | a\nL -> S L'\nL' -> , S L' | ε", input: '((a,a),a,(a))' },
+  { name: 'Aho 4.2.2g · expressões booleanas', orig: 'bexpr -> bexpr or bterm | bterm\nbterm -> bterm and bfactor | bfactor\nbfactor -> not bfactor | ( bexpr ) | true | false', g: "bexpr -> bterm bexpr'\nbexpr' -> or bterm bexpr' | ε\nbterm -> bfactor bterm'\nbterm' -> and bfactor bterm' | ε\nbfactor -> not bfactor | ( bexpr ) | true | false", input: 'not ( true or false ) and true' },
+  { name: 'Aho 4.2.1 · pós-fixa (recursão + fatoração)', orig: 'S -> S S + | S S * | a', g: "S -> a S'\nS' -> S A S' | ε\nA -> + | *", input: 'aa+a*' },
+  { name: 'Aho 4.3.1 · expressões regulares', orig: 'rexpr -> rexpr + rterm | rterm\nrterm -> rterm rfactor | rfactor\nrfactor -> rfactor * | rprimary\nrprimary -> a | b', g: "rexpr -> rterm rexpr'\nrexpr' -> + rterm rexpr' | ε\nrterm -> rfactor rterm'\nrterm' -> rfactor rterm' | ε\nrfactor -> rprimary rfactor'\nrfactor' -> * rfactor' | ε\nrprimary -> a | b", input: 'ab*+b' },
+  { name: 'Aho Fig. 4.24 · comandos if/while/begin', g: 'stmt -> if e then stmt stmtTail | while e do stmt | begin list end | s\nstmtTail -> else stmt | ε\nlist -> stmt listTail\nlistTail -> ; list | ε', input: 'while e do begin s ; s end' },
+];
+const LL_CUSTOM = '__custom__';
+
+const PR_PRESETS = [
+  { name: 'Simples · E → E + T | T', g: 'E -> E + T | T\nT -> id', input: 'id + id' },
+  { name: 'Expressões + e * (Aulas 11 e 12)', g: 'E -> E + T | T\nT -> T * F | F\nF -> ( E ) | id', input: 'id + id * id' },
+  { name: 'Aula 12 · exercício guiado - e /', g: 'E -> E - T | T\nT -> T / F | F\nF -> ( E ) | id', input: 'id - id / id' },
+  { name: 'Aula 14 · ** associativo à direita', g: 'E -> E + T | T\nT -> T * F | F\nF -> P ** F | P\nP -> ( E ) | id', input: 'id ** id ** id + id' },
+  { name: 'Aula 11 · exercício com ^ e /', g: 'E -> E + T | T\nT -> T * F | T / F | F\nF -> F ^ P | P\nP -> ( E ) | id | num', input: 'id ^ id * ( id + id )' },
+  { name: 'Aula 14 · método intuitivo (~ e =>)', g: 'S -> ~ S | ( S ) | S => S | p | q', input: '~p=>q',
+    note: 'Tabela pelo método intuitivo (a gramática é ambígua): ~ tem a maior precedência e => a menor, ambos associativos à esquerda. Preencha só as relações.',
+    fixed: { cols: ['~', '=>', '(', ')', 'p', 'q', '$'], rows: [
+      '>  >  <  >  <  <  >',
+      '<  >  <  >  <  <  >',
+      '<  <  <  =  <  <  .',
+      '>  >  .  >  .  .  >',
+      '>  >  .  >  .  .  >',
+      '>  >  .  >  .  .  >',
+      '<  <  <  .  <  <  .' ] } },
+  { name: 'Ambígua · S → S + S | S * S | id', g: 'S -> S + S | S * S | id', input: 'id + id * id' },
+  { name: 'Aula 14 · exercício final (r L u E)', g: 'S -> r L u E | id = E\nL -> L ; S | S\nE -> E v E | ~ E | id', input: 'r id = id u ~ id v id',
+    note: 'Exercício que ficou em aberto no fim da Aula 14. E → E v E é ambígua: repare nas células que recebem duas relações.' },
+  { name: 'Aula 14 · exercício final, E desambiguado', g: 'S -> r L u E | id = E\nL -> L ; S | S\nE -> E v T | T\nT -> ~ T | id', input: 'r id = id u ~ id v id',
+    note: 'Mesmo exercício com E reescrito em níveis (v menor, ~ maior, ambos associativos à esquerda): a tabela fica sem conflitos.' },
+  { name: 'Aho 4.2.2a · S → 0 S 1 | 0 1', g: 'S -> 0 S 1 | 0 1', input: '000111' },
+  { name: 'Aula 13 · S → [ L ] | a', g: 'S -> [ L ] | a\nL -> L ; S | S', input: '[a;a]' },
+  { name: 'Aho 4.2.2e · listas ( L )', g: 'S -> ( L ) | a\nL -> L , S | S', input: '((a,a),a,(a))' },
+  { name: 'Aho 4.2.2g · expressões booleanas', g: 'bexpr -> bexpr or bterm | bterm\nbterm -> bterm and bfactor | bfactor\nbfactor -> not bfactor | ( bexpr ) | true | false', input: 'not true or false and ( true or false )' },
+  { name: 'Menos unário · F → - F', g: 'E -> E + T | T\nT -> T * F | F\nF -> - F | ( E ) | id', input: '- id * ( id + - id )' },
+  { name: 'Atribuição · S → id := S | E', g: 'S -> id := S | E\nE -> E + T | T\nT -> T * F | F\nF -> ( S ) | id', input: 'id := id + id * id' },
+];
+
+const TOPICS = ['Gramáticas e derivações', 'Top-down', 'LL(1) e tabela preditiva', 'Bottom-up', 'Precedência de operadores', 'LR'];
+const Q = [
+  // Gramáticas e derivações
+  [0, 'Numa gramática livre de contexto (GLC), toda produção tem a forma:', ['αAβ → αγβ, com contexto ao redor de A', 'A → α, em que A é um único não-terminal', 'A → aB ou A → a, apenas', 'α → β, sem restrição nenhuma'], 1, 'Na GLC o lado esquerdo é sempre um único não-terminal; o lado direito α pode ser qualquer sequência de terminais e não-terminais, inclusive ε.'],
+  [0, 'Uma gramática é ambígua quando:', ['tem recursão à esquerda', 'alguma cadeia possui mais de uma árvore de derivação', 'tem mais de uma produção para o mesmo não-terminal', 'gera uma linguagem infinita'], 1, 'Ambiguidade: a mesma cadeia tem duas ou mais árvores. Ex.: <code>id + id * id</code> com <code>E → E+E | E*E | id</code>.'],
+  [0, 'Na derivação mais à esquerda:', ['expande-se sempre o não-terminal mais à esquerda da forma sentencial', 'lê-se a cadeia da direita para a esquerda', 'aplica-se primeiro a produção escrita mais à esquerda', 'expande-se o não-terminal que gera mais terminais'], 0, 'A cada passo substitui-se o não-terminal mais à esquerda. A mais à direita faz o mesmo com o mais à direita. Numa gramática não ambígua, as duas geram a mesma árvore.'],
+  [0, 'A linguagem L = { aⁿbⁿ | n ≥ 1 } é:', ['regular, descrita por a*b*', 'livre de contexto, mas não regular', 'sensível ao contexto, mas não livre de contexto', 'impossível de gerar por gramática'], 1, '<code>S → aSb | ab</code> gera aⁿbⁿ. Um autômato finito não consegue contar os a para casar com os b (Aula 07).'],
+  [0, 'Na gramática S → Aa, A → Sb | bB, existe:', ['recursão à esquerda direta em A', 'apenas recursão à direita', 'recursão à esquerda indireta (S ⇒ Aa ⇒ Sba)', 'nenhuma recursão'], 2, 'S começa por A e A pode começar por S. Substitui-se uma regra na outra (<code>A → Aab | bB</code>) e depois elimina-se a recursão direta.'],
+  [0, 'Eliminando a recursão à esquerda de A → Aα | β, obtém-se:', ['A → αA\' | β e A\' → ε', 'A → βA\' e A\' → αA\' | ε', 'A → Aβ | α', 'A → β | αA'], 1, 'Regra geral. Ex.: <code>E → E+T | T</code> vira <code>E → TE\'</code> e <code>E\' → +TE\' | ε</code>.'],
+  [0, 'A fatoração à esquerda de S → if E then S | if E then S else S é:', ['S → if E then S\' e S\' → S | S else S', 'S → S\' else S e S\' → if E then S', 'S → if E then S S\' e S\' → else S | ε', 'Não é possível fatorar'], 2, 'Extrai-se o prefixo comum <code>if E then S</code>; o novo S\' decide se há ou não o else (Aula 09).'],
+  [0, 'Um símbolo estéril é aquele que:', ['não é alcançável a partir do símbolo inicial', 'não deriva nenhuma cadeia formada só por terminais', 'deriva a cadeia vazia ε', 'aparece só do lado direito'], 1, 'Estéril nunca termina (ex.: <code>D → dD</code>). Inalcançável não aparece a partir de S. Os dois são símbolos inúteis (Aula 07).'],
+  [0, 'Deixando ε-livre a gramática S → aS | bS | ε, obtém-se:', ['S\' → S | ε e S → aS | bS | a | b', 'S → aS | bS', 'S → a | b', 'S\' → ε e S → aS | bS'], 0, 'Para cada anulável cria-se a versão sem ele (aS → a, bS → b). Como ε pertence à linguagem, cria-se um novo inicial S\' → S | ε.'],
+  // Top-down
+  [1, 'Principal desvantagem da análise top-down com retrocesso:', ['não constrói árvore de derivação', 'só funciona com gramáticas regulares', 'pode ser muito lenta (exponencial no pior caso) e entra em loop com recursão à esquerda', 'exige tabela de precedência'], 2, 'Ela tenta alternativas uma a uma e desfaz as erradas. O analisador preditivo elimina o retrocesso usando o lookahead (Aulas 06 e 10).'],
+  [1, 'Na descida recursiva:', ['cada não-terminal da gramática vira uma função', 'usa-se uma pilha explícita e a tabela M[A, t]', 'a árvore é construída das folhas para a raiz', 'cada terminal vira uma função'], 0, 'Cada não-terminal vira uma função (parseE, parseT…), que olha o lookahead para escolher a produção e chama match() nos terminais.'],
+  [1, 'Por que a recursão à esquerda é um problema para analisadores top-down?', ['porque gera conflito shift/reduce', 'porque a função de A chama A de novo sem consumir token, causando loop infinito', 'porque impede o cálculo do FOLLOW', 'porque deixa a gramática ambígua'], 1, 'parseE() chamaria parseE() antes de consumir qualquer token: loop infinito e estouro de pilha (Aula 06).'],
+  [1, 'O que significa cada parte do nome LL(1)?', ['Leitura da esquerda para a direita, derivação mais à esquerda, 1 símbolo de lookahead', 'Leitura da esquerda para a direita, derivação mais à direita reversa, 1 estado', 'Lista ligada de nível 1', 'Linguagem livre de contexto do tipo 1'], 0, 'L = left-to-right, L = leftmost derivation, 1 = um token de lookahead (Aula 08).'],
+  // LL(1)
+  [2, 'FIRST(α) é o conjunto dos:', ['terminais que podem aparecer logo depois de α', 'terminais que podem iniciar cadeias derivadas de α (mais ε, se α ⇒* ε)', 'não-terminais do lado esquerdo', 'produções que começam com α'], 1, 'FIRST olha para o começo do que α gera. "O que vem depois" é o FOLLOW.'],
+  [2, 'Se S é o símbolo inicial, sempre vale que:', ['ε ∈ FIRST(S)', '$ ∈ FIRST(S)', '$ ∈ FOLLOW(S)', 'FOLLOW(S) = ∅'], 2, 'Primeira regra do FOLLOW: o marcador de fim $ entra no FOLLOW do símbolo inicial.'],
+  [2, 'O conjunto FOLLOW pode conter ε?', ['Sim, sempre que existe A → ε', 'Sim, se A é o símbolo inicial', 'Não: FOLLOW só tem terminais e $', 'Só em gramáticas ambíguas'], 2, 'FOLLOW nunca tem ε. Quando o que vem depois de B pode sumir, B herda o FOLLOW do lado esquerdo.'],
+  [2, 'Em E → TE\', E\' → +TE\' | ε, T → FT\', T\' → *FT\' | ε, F → (E) | id, o FOLLOW(T) é:', ['{ *, +, ), $ }', '{ +, ), $ }', '{ (, id }', '{ +, $ }'], 1, 'T vem antes de E\': entra FIRST(E\') − ε = {+}. Como E\' ⇒ ε, T herda FOLLOW(E\') = { ), $ }. O * é do FOLLOW(F).'],
+  [2, 'Na mesma gramática, o FOLLOW(F) é:', ['{ +, ), $ }', '{ *, $ }', '{ *, +, ), $ }', '{ (, id }'], 2, 'F vem antes de T\': entra FIRST(T\') − ε = {*}. Como T\' ⇒ ε, F herda FOLLOW(T) = {+, ), $}.'],
+  [2, 'Onde a produção A → ε é colocada na tabela preditiva?', ['Em M[A, ε]', 'Em M[A, t] para cada t ∈ FIRST(A)', 'Em M[A, t] para cada t ∈ FOLLOW(A)', 'Em nenhuma célula'], 2, 'Não existe coluna ε. Se A some, o próximo token é algo do FOLLOW(A), inclusive $.'],
+  [2, 'Uma célula vazia em M[A, t] significa:', ['aplicar A → ε', 'erro sintático: t não é esperado ao expandir A', 'conflito: a gramática não é LL(1)', 'aceitar a cadeia'], 1, 'Célula vazia é erro. Célula com duas produções é conflito, e aí a gramática não é LL(1).'],
+  [2, 'No dangling else, S → iEtSS\' | a, S\' → eS | ε, E → b, ocorre:', ['conflito FIRST/FIRST em M[S, i]', 'conflito FIRST/FOLLOW em M[S\', e]', 'nenhum conflito: é LL(1)', 'conflito em M[E, b]'], 1, 'FIRST(eS) = {e} e e ∈ FOLLOW(S\') = {e, $}. A célula M[S\', e] recebe S\' → eS e S\' → ε (Aula 10).'],
+  [2, 'A gramática A → aB | aC gera que conflito, e como se resolve?', ['FIRST/FOLLOW; eliminando ε', 'FIRST/FIRST; fatorando: A → aA\', A\' → B | C', 'shift/reduce; usando LR', 'nenhum: é LL(1)'], 1, 'As duas alternativas começam com a e caem na mesma célula M[A, a]. A fatoração extrai o prefixo comum.'],
+  [2, 'Na simulação LL(1), ao expandir A → B C D, a pilha recebe:', ['B, C, D, com D no topo', 'D, C, B, com B no topo', 'apenas B', 'A continua na pilha e B é empilhado'], 1, 'Empilha-se invertido para que o primeiro símbolo (B) fique no topo. Erro clássico de prova (Aula 10).'],
+  [2, 'Na simulação LL(1), a cadeia é aceita quando:', ['a pilha fica vazia, mesmo sobrando entrada', 'o topo da pilha é $ e o próximo símbolo da entrada também é $', 'a primeira produção é aplicada', 'o topo é um terminal'], 1, 'Topo = $ e entrada = $: aceitar. Sem ação possível em qualquer outro caso: erro.'],
+  [2, 'Uma gramática com recursão à esquerda pode ser LL(1)?', ['Sim, se não for ambígua', 'Sim, se tiver só uma produção recursiva', 'Não: a recursão à esquerda gera conflito FIRST/FIRST', 'Só se usar o FOLLOW'], 2, 'Em A → Aα | β, todo FIRST(β) também está em FIRST(Aα), então as duas alternativas caem nas mesmas células. Por isso se transforma antes.'],
+  [2, 'Condições para A → α | β ser LL(1):', ['FIRST(α) ∩ FIRST(β) = ∅; no máximo uma deriva ε; se α ⇒* ε, FIRST(β) ∩ FOLLOW(A) = ∅', 'FIRST(α) = FIRST(β)', 'α e β precisam ser só terminais', 'FOLLOW(A) precisa ser vazio'], 0, 'As três condições da Aula 08/09: sem conflito FIRST/FIRST, no máximo um ε, sem conflito FIRST/FOLLOW.'],
+  // Bottom-up
+  [3, 'Um handle é:', ['o símbolo no topo da pilha LL(1)', 'uma subcadeia que casa com o lado direito de uma produção e cuja redução é um passo da derivação mais à direita reversa', 'o primeiro terminal de uma produção', 'uma produção vazia'], 1, 'É o "pedaço certo, no lugar certo, na hora certa" para reduzir (Aula 11).'],
+  [3, 'A análise bottom-up corresponde a qual derivação?', ['Mais à esquerda', 'Mais à direita, em ordem reversa', 'Mais à esquerda, em ordem reversa', 'Nenhuma'], 1, 'Lendo as reduções de trás para frente obtém-se uma derivação mais à direita.'],
+  [3, 'As ações de um analisador empilha-reduz são:', ['expandir, casar, aceitar e erro', 'empilhar, reduzir, aceitar e erro', 'ler, escrever e voltar', 'calcular FIRST e FOLLOW'], 1, 'Expandir e casar são do LL(1). O bottom-up empilha tokens (shift) e reduz handles (reduce).'],
+  [3, 'Com S → [L] | a e L → L;S | S, entrada [a;a]: depois de empilhar [ e a, a próxima ação é:', ['empilhar ;', 'reduzir S → a', 'reduzir L → L;S', 'aceitar'], 1, 'a é o handle de S → a. Em seguida S vira L (L → S) e só então ; é empilhado (Aula 13).'],
+  // Precedência
+  [4, 'Qual destas é uma gramática de operadores?', ['E → E O E | id e O → + | *', 'S → A B c', 'E → E + T | T, T → T * F | F, F → (E) | id', 'F → id | ε'], 2, 'Gramática de operadores: sem produção ε e sem dois não-terminais adjacentes. Em <code>E O E</code> e <code>A B</code> há não-terminais lado a lado.'],
+  [4, 'Na tabela de precedência, a ·> b (a no topo, b na entrada) indica:', ['empilhar b', 'que a e b estão no mesmo handle', 'reduzir: a marca o fim do handle', 'erro'], 2, '<· marca o início do handle, ·=· o meio e ·> o fim, quando se reduz.'],
+  [4, 'Método intuitivo: operadores de mesma precedência e associativos à esquerda geram:', ['O1 <· O2 e O2 <· O1', 'O1 ·> O2 e O2 ·> O1', 'O1 ·=· O2', 'nenhuma relação'], 1, 'Associativo à esquerda: o que está na pilha reduz primeiro (·>). Ex.: + ·> + (Aula 14).'],
+  [4, 'Para ** associativo à direita, a relação de ** (pilha) com ** (entrada) é:', ['** ·> **', '** <· **', '** ·=· **', 'vazia'], 1, 'Associativo à direita: o da entrada é processado antes, então O1 <· O2.'],
+  [4, 'Se * tem precedência maior que +, então:', ['* ·> + e + <· *', '* <· + e + ·> *', '* ·=· +', '+ ·> * e * ·> +'], 0, 'O de maior precedência na pilha reduz (* ·> +); o de menor na pilha cede (+ <· *).'],
+  [4, 'A relação entre ( e ) na tabela é:', ['( <· )', '( ·> )', '( ·=· )', 'vazia'], 2, 'Os dois pertencem ao mesmo handle F → (E), por isso ·=·.'],
+  [4, 'Para E → E + T | T, T → T * F | F, F → (E) | id, o FIRSTVT(E) é:', ['{ (, id }', '{ +, *, (, id }', '{ +, *, ), id }', '{ +, ε }'], 1, 'E → E + T dá + (não-terminal seguido de terminal); E → T herda FIRSTVT(T) = {*, (, id}. { +, *, ), id } é o LASTVT(E).'],
+  [4, 'Qual a diferença entre FIRST e FIRSTVT?', ['São iguais', 'FIRSTVT nunca tem ε e, em A → B a…, inclui o terminal a que vem depois do não-terminal inicial', 'FIRSTVT só tem não-terminais', 'FIRST é usado no bottom-up'], 1, 'FIRSTVT/LASTVT são do método de precedência (bottom-up). FIRST/FOLLOW são do LL(1).'],
+  [4, 'Método mecânico: num lado direito com o padrão … a B … (terminal seguido de não-terminal):', ['a ·> b para todo b ∈ FIRSTVT(B)', 'a <· b para todo b ∈ FIRSTVT(B)', 'b ·> a para todo b ∈ LASTVT(B)', 'a ·=· B'], 1, '<code>a B</code> → a <· FIRSTVT(B). <code>B b</code> → LASTVT(B) ·> b. <code>a b</code> ou <code>a B b</code> → a ·=· b.'],
+  [4, 'Uma desvantagem da análise de precedência de operadores:', ['não reconhece expressões', 'dificuldade com um mesmo operador com dois papéis, como o - unário e binário', 'exige gramática LL(1)', 'precisa de retrocesso'], 1, 'Além disso, ela só se aplica a uma classe restrita de gramáticas (Aula 13).'],
+  // LR
+  [5, 'Em um analisador LR(k):', ['L = leitura da esquerda para a direita; R = derivação mais à direita reversa; k = símbolos de lookahead', 'L = leftmost; R = recursivo', 'só se aceitam gramáticas sem recursão à esquerda', 'a análise é top-down'], 0, 'LR é bottom-up, do tipo empilha-reduz.'],
+  [5, 'Do menos para o mais poderoso, os analisadores LR são:', ['LALR, SLR, LR canônico', 'SLR, LALR, LR canônico', 'LR canônico, LALR, SLR', 'todos têm o mesmo poder'], 1, 'SLR é o mais simples; LALR fica no meio (usado por YACC e Bison); o LR(1) canônico é o mais poderoso.'],
+  [5, 'Comparado ao LL(1), o LR:', ['reconhece uma classe menor de gramáticas', 'reconhece uma classe maior e aceita recursão à esquerda', 'exige gramática fatorada', 'usa derivação mais à esquerda'], 1, 'Bottom-up/LR é mais poderoso: não precisa eliminar recursão à esquerda nem fatorar (Aula 11).'],
+  [5, 'Que conflitos podem aparecer num analisador LR?', ['FIRST/FIRST e FIRST/FOLLOW', 'shift/reduce e reduce/reduce', 'só de precedência', 'nenhum'], 1, 'Shift/reduce: não sabe se empilha ou reduz. Reduce/reduce: há dois handles possíveis.'],
+  [5, 'YACC e Bison geram analisadores do tipo:', ['LL(1)', 'descida recursiva', 'LALR(1)', 'precedência de operadores'], 2, 'Geradores automáticos de analisador sintático usam LALR (Aula 06: "LR(1), LALR, YACC/BISON").'],
+];
+
+/* ===================== UTIL ===================== */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('pt:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('pt:' + k, JSON.stringify(v)); } catch (e) {} },
+};
+const parseSet = str => new Set(str.replace(/[{}]/g, ' ').split(/[\s,]+/).filter(Boolean).map(s => isEpsTok(s) ? EPS : s));
+const setEq = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
+function fmtSet(S, order) {
+  const arr = [...S].sort((x, y) => (x === EPS) - (y === EPS) || order.indexOf(x) - order.indexOf(y));
+  return arr.join(', ');
+}
+function grammarText(g) {
+  return g.nts.map(n => n + ' → ' + g.prods.filter(p => p.lhs === n).map(p => p.rhs.length ? p.rhs.join(' ') : EPS).join(' | ')).join('\n');
+}
+function mark(el, cls) { el.classList.remove('ok', 'bad', 'shown'); if (cls) el.classList.add(cls); }
+
+/* ===================== TABS ===================== */
+const VIEWS = ['questoes', 'll1', 'precedencia'];
+function showView(v) {
+  if (!VIEWS.includes(v)) v = 'questoes';
+  VIEWS.forEach(x => { $('view-' + x).hidden = x !== v; $('tab-' + x).setAttribute('aria-selected', String(x === v)); });
+  closePop();
+  store.set('view', v);
+}
+document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => { showView(b.dataset.view); try { history.replaceState(null, '', '#' + b.dataset.view); } catch (e) {} }));
+
+/* ===================== QUIZ ===================== */
+let qFilter = 'Todos';
+let qOrder = store.get('qorder', null);
+if (!Array.isArray(qOrder) || qOrder.length !== Q.length) qOrder = Q.map((_, i) => i);
+let qAns = store.get('qans', {});
+
+function renderChips() {
+  const c = $('chips'); c.innerHTML = '';
+  ['Todos', ...TOPICS].forEach(t => {
+    const b = document.createElement('button');
+    b.className = 'chip'; b.textContent = t; b.setAttribute('aria-pressed', String(t === qFilter));
+    b.addEventListener('click', () => { qFilter = t; renderChips(); renderQuiz(); });
+    c.appendChild(b);
+  });
+}
+function renderQuiz() {
+  const list = $('qlist'); list.innerHTML = '';
+  const idxs = qOrder.filter(i => qFilter === 'Todos' || TOPICS[Q[i][0]] === qFilter);
+  let answered = 0, right = 0;
+  idxs.forEach((qi, pos) => {
+    const [ti, stem, opts, ans, exp] = Q[qi];
+    const chosen = qAns[qi];
+    if (chosen != null) { answered++; if (chosen === ans) right++; }
+    const card = document.createElement('article'); card.className = 'q';
+    card.innerHTML = `<div class="meta"><span class="num">${String(pos + 1).padStart(2, '0')}</span><span>${esc(TOPICS[ti])}</span></div><p class="stem">${esc(stem)}</p>`;
+    const box = document.createElement('div'); box.className = 'opts';
+    opts.forEach((o, oi) => {
+      const b = document.createElement('button'); b.className = 'opt';
+      b.innerHTML = `<span class="k">${'ABCD'[oi]}</span><span>${esc(o)}</span>`;
+      if (chosen != null) {
+        b.disabled = true;
+        if (oi === ans) b.classList.add('right');
+        else if (oi === chosen) b.classList.add('wrong');
+      }
+      b.addEventListener('click', () => { qAns[qi] = oi; store.set('qans', qAns); renderQuiz(); });
+      box.appendChild(b);
+    });
+    card.appendChild(box);
+    if (chosen != null) {
+      const e = document.createElement('div'); e.className = 'exp';
+      e.innerHTML = (chosen === ans ? '<b class="v-ok">Certo.</b> ' : `<b class="v-bad">Errado.</b> A resposta é ${'ABCD'[ans]}. `) + exp;
+      card.appendChild(e);
+    }
+    list.appendChild(card);
+  });
+  $('score').innerHTML = `<b>${right}</b> acertos em ${answered} respondidas · ${idxs.length} questões${qFilter === 'Todos' ? '' : ' em ' + esc(qFilter)}`;
+  $('meter').style.width = (idxs.length ? 100 * answered / idxs.length : 0) + '%';
+}
+$('q-shuffle').addEventListener('click', () => {
+  for (let i = qOrder.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [qOrder[i], qOrder[j]] = [qOrder[j], qOrder[i]]; }
+  store.set('qorder', qOrder); renderQuiz();
+});
+$('q-reset').addEventListener('click', () => {
+  const idxs = qOrder.filter(i => qFilter === 'Todos' || TOPICS[Q[i][0]] === qFilter);
+  idxs.forEach(i => delete qAns[i]); store.set('qans', qAns); renderQuiz();
+});
+
+/* ===================== LL(1) ===================== */
+const LL = { g: null, res: null, cells: {}, trace: [], shown: 0 };
+const popEl = $('pop');
+let popFor = null;
+
+function fillPresetSelect(sel, presets) {
+  sel.innerHTML = presets.map((p, i) => `<option value="${i}">${esc(p.name)}</option>`).join('') + `<option value="${LL_CUSTOM}">Minha gramática</option>`;
+}
+
+function loadLL(text, preset) {
+  const g = parseGrammar(text);
+  LL.g = g; LL.res = computeLL1(g); LL.cells = {};
+  g.nts.forEach(n => LL.res.cols.forEach(c => LL.cells[n + '\u0001' + c] = new Set()));
+  // grammar display
+  const gd = $('ll-grammar'); gd.innerHTML = '';
+  if (preset && preset.orig) {
+    gd.innerHTML = `<div class="grammar"><span class="lbl">Enunciado</span>${esc(grammarText(parseGrammar(preset.orig)))}</div>
+      <div class="grammar" id="ll-transf"><span class="lbl">Depois de transformar</span><button class="btn" id="ll-reveal">Mostrar gramática transformada</button></div>`;
+    $('ll-reveal').addEventListener('click', () => { $('ll-transf').innerHTML = `<span class="lbl">Depois de transformar</span>${esc(grammarText(g))}`; });
+  } else {
+    gd.innerHTML = `<div class="grammar"><span class="lbl">Gramática · símbolo inicial ${esc(g.start)}</span>${esc(grammarText(g))}</div>`;
+  }
+  $('ll-text').value = text;
+  // sets
+  const st = $('ll-sets');
+  st.innerHTML = `<thead><tr><th class="corner">Não-terminal</th><th>FIRST</th><th>FOLLOW</th></tr></thead><tbody>` +
+    g.nts.map((n, i) => `<tr><th>${esc(n)}</th><td><input type="text" id="ll-first-${i}" aria-label="FIRST(${esc(n)})" spellcheck="false" autocomplete="off"></td><td><input type="text" id="ll-follow-${i}" aria-label="FOLLOW(${esc(n)})" spellcheck="false" autocomplete="off"></td></tr>`).join('') + '</tbody>';
+  st.querySelectorAll('input').forEach(inp => inp.addEventListener('input', () => mark(inp.parentElement)));
+  // table
+  const tb = $('ll-table');
+  tb.innerHTML = `<thead><tr><th class="corner">M</th>${LL.res.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>` +
+    g.nts.map(n => `<tr><th>${esc(n)}</th>${LL.res.cols.map(c => `<td><button class="llcell" data-nt="${esc(n)}" data-col="${esc(c)}" aria-label="M[${esc(n)}, ${esc(c)}]"></button></td>`).join('')}</tr>`).join('') + '</tbody>';
+  tb.querySelectorAll('.llcell').forEach(b => { renderCell(b); b.addEventListener('click', e => { e.stopPropagation(); openPop(b); }); });
+  $('ll-is').value = ''; mark($('ll-is'));
+  $('ll-summary').hidden = true;
+  $('ll-input').value = preset ? preset.input : '';
+  resetTrace('ll');
+}
+function renderCell(b) {
+  const set = LL.cells[b.dataset.nt + '\u0001' + b.dataset.col];
+  b.innerHTML = set.size ? [...set].sort((a, c) => a - c).map(pi => `<span class="p">${esc(prodStr(LL.g.prods[pi]))}</span>`).join('') : '<span class="empty">·</span>';
+}
+function openPop(b) {
+  popFor = b;
+  const nt = b.dataset.nt, col = b.dataset.col, set = LL.cells[nt + '\u0001' + col];
+  popEl.innerHTML = `<div class="ttl">M[${esc(nt)}, ${esc(col)}]</div>` +
+    LL.g.prods.map((p, pi) => p.lhs === nt ? `<label><input type="checkbox" data-pi="${pi}" ${set.has(pi) ? 'checked' : ''}>${esc(prodStr(p))}</label>` : '').join('') +
+    `<div class="row"><button class="btn ghost" id="pop-clear">Deixar vazia</button><button class="btn primary" id="pop-ok">OK</button></div>`;
+  popEl.querySelectorAll('input').forEach(cb => cb.addEventListener('change', () => {
+    const pi = +cb.dataset.pi; cb.checked ? set.add(pi) : set.delete(pi); renderCell(b); mark(b.parentElement);
+  }));
+  $('pop-clear').addEventListener('click', () => { set.clear(); renderCell(b); mark(b.parentElement); closePop(); });
+  $('pop-ok').addEventListener('click', closePop);
+  popEl.hidden = false;
+  const r = b.getBoundingClientRect();
+  const w = popEl.offsetWidth;
+  const left = Math.max(8, Math.min(r.left, document.documentElement.clientWidth - w - 8));
+  popEl.style.left = (left + window.scrollX) + 'px';
+  popEl.style.top = (r.bottom + window.scrollY + 4) + 'px';
+  const first = popEl.querySelector('input'); if (first) first.focus();
+}
+function closePop() { if (!popEl.hidden) { popEl.hidden = true; if (popFor) popFor.focus({ preventScroll: true }); popFor = null; } }
+document.addEventListener('click', e => { if (!popEl.hidden && !popEl.contains(e.target)) closePop(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
+
+function conflictHtml(res, g) {
+  if (!res.conflicts.length) return '<p style="margin:0">Nenhuma célula tem duas produções: a gramática <strong>é LL(1)</strong>.</p>';
+  return '<p style="margin:0">A gramática <strong>não é LL(1)</strong>:</p><ul>' + res.conflicts.map(c =>
+    `<li><code>M[${esc(c.A)}, ${esc(c.t)}]</code> recebe ${c.cell.map(e => `<code>${esc(prodStr(g.prods[e.pi]))}</code> (pelo ${e.via})`).join(' e ')}: conflito <strong>${esc(c.kind)}</strong>.</li>`).join('') + '</ul>';
+}
+
+function checkLL(reveal) {
+  const { g, res } = LL; const order = [...g.terms, '$'];
+  let sOk = 0, sTot = 0, cOk = 0, cTot = 0;
+  g.nts.forEach((n, i) => {
+    [['first', res.FIRST[n]], ['follow', res.FOLLOW[n]]].forEach(([k, exp]) => {
+      const inp = $(`ll-${k}-${i}`); sTot++;
+      if (reveal) { inp.value = fmtSet(exp, order); mark(inp.parentElement, 'shown'); return; }
+      const good = setEq(parseSet(inp.value), exp); if (good) sOk++;
+      mark(inp.parentElement, good ? 'ok' : 'bad');
+    });
+  });
+  document.querySelectorAll('#ll-table .llcell').forEach(b => {
+    const key = b.dataset.nt + '\u0001' + b.dataset.col;
+    const exp = new Set(res.M[b.dataset.nt][b.dataset.col].map(e => e.pi)); cTot++;
+    if (reveal) { LL.cells[key] = new Set(exp); renderCell(b); mark(b.parentElement, 'shown'); return; }
+    const good = setEq(LL.cells[key], exp); if (good) cOk++;
+    mark(b.parentElement, good ? 'ok' : 'bad');
+  });
+  const expIs = res.conflicts.length ? 'nao' : 'sim';
+  const sel = $('ll-is');
+  if (reveal) { sel.value = expIs; mark(sel, 'shown'); }
+  else mark(sel, sel.value === expIs ? 'ok' : 'bad');
+  const sum = $('ll-summary'); sum.hidden = false;
+  sum.innerHTML = (reveal ? '<strong>Resposta preenchida.</strong> Células em amarelo foram reveladas.' :
+    `<strong>FIRST/FOLLOW: ${sOk} de ${sTot} · Tabela: ${cOk} de ${cTot} células · LL(1)? ${sel.value === expIs ? 'certo' : 'errado'}</strong>`) + conflictHtml(res, g);
+}
+$('ll-check').addEventListener('click', () => checkLL(false));
+$('ll-show').addEventListener('click', () => checkLL(true));
+$('ll-clear').addEventListener('click', () => {
+  const sel = $('ll-preset').value;
+  const p = sel === LL_CUSTOM ? null : LL_PRESETS[+sel];
+  loadLL($('ll-text').value, p);
+});
+$('ll-is').addEventListener('change', () => mark($('ll-is')));
+$('ll-preset').addEventListener('change', () => {
+  const v = $('ll-preset').value;
+  store.set('llp', v);
+  if (v === LL_CUSTOM) { $('ll-custom').open = true; $('ll-text').focus(); return; }
+  $('ll-err').hidden = true; loadLL(LL_PRESETS[+v].g, LL_PRESETS[+v]);
+});
+$('ll-use').addEventListener('click', () => {
+  try { loadLL($('ll-text').value, null); $('ll-preset').value = LL_CUSTOM; $('ll-err').hidden = true; }
+  catch (e) { $('ll-err').textContent = e.message; $('ll-err').hidden = false; }
+});
+
+/* ===================== TRACE (shared) ===================== */
+const TR = { ll: { rows: [], shown: 0 }, pr: { rows: [], shown: 0 } };
+function resetTrace(k) { TR[k] = { rows: [], shown: 0 }; drawTrace(k); }
+function ensureTrace(k) {
+  if (TR[k].rows.length) return;
+  TR[k].rows = k === 'll' ? simLL(LL.g, LL.res, $('ll-input').value) : simPrec(PR.g, PR.rel, $('pr-input').value);
+}
+function drawTrace(k) {
+  const t = $(k + '-trace'); const { rows, shown } = TR[k];
+  const head = k === 'll'
+    ? '<tr><th>#</th><th>Pilha (topo ←)</th><th>Entrada</th><th>Ação</th></tr>'
+    : '<tr><th>#</th><th>Pilha</th><th>Relação</th><th>Entrada</th><th>Ação</th><th>Handle</th></tr>';
+  if (!shown) { t.innerHTML = `<thead>${head}</thead><tbody><tr><td colspan="6" class="act" style="color:var(--muted)">Clique em “Próximo passo” para começar.</td></tr></tbody>`; return; }
+  t.innerHTML = `<thead>${head}</thead><tbody>` + rows.slice(0, shown).map((r, i) => {
+    const cls = r.kind === 'ok' ? 'okrow' : r.kind === 'bad' ? 'badrow' : '';
+    return k === 'll'
+      ? `<tr class="${cls}"><td class="n">${i + 1}</td><td>${esc(r.pilha)}</td><td>${esc(r.ent)}</td><td class="act">${esc(r.acao)}</td></tr>`
+      : `<tr class="${cls}"><td class="n">${i + 1}</td><td>${esc(r.pilha)}</td><td>${esc(r.rel)}</td><td>${esc(r.ent)}</td><td class="act">${esc(r.acao)}</td><td>${esc(r.handle)}</td></tr>`;
+  }).join('') + '</tbody>';
+}
+['ll', 'pr'].forEach(k => {
+  $(k + '-step').addEventListener('click', () => { ensureTrace(k); if (TR[k].shown < TR[k].rows.length) TR[k].shown++; drawTrace(k); });
+  $(k + '-all').addEventListener('click', () => { ensureTrace(k); TR[k].shown = TR[k].rows.length; drawTrace(k); });
+  $(k + '-restart').addEventListener('click', () => resetTrace(k));
+  $(k + '-input').addEventListener('input', () => resetTrace(k));
+});
+
+/* ===================== PRECEDÊNCIA ===================== */
+const PR = { g: null, res: null, rel: null, fixed: false };
+const OPT = [['', '·'], ['<', '<·'], ['=', '·=·'], ['>', '·>'], ['c', 'conflito']];
+function expectedRel(S) { return S.size === 0 ? '' : S.size > 1 ? 'c' : [...S][0]; }
+
+function loadPR(text, preset) {
+  const g = parseGrammar(text);
+  const res = computePrec(g);
+  PR.g = g; PR.res = res; PR.fixed = !!(preset && preset.fixed);
+  if (PR.fixed) { PR.cols = preset.fixed.cols; PR.rel = relFromRows(preset.fixed.cols, preset.fixed.rows); }
+  else { PR.cols = res.cols; PR.rel = res.rel; }
+  $('pr-grammar').innerHTML = `<div class="grammar"><span class="lbl">Gramática · símbolo inicial ${esc(g.start)}</span>${esc(grammarText(g))}</div>` +
+    (preset && preset.note ? `<div class="grammar" style="white-space:normal;font-family:var(--f-body)"><span class="lbl">Observação</span>${esc(preset.note)}</div>` : '');
+  $('pr-text').value = text;
+  $('pr-isop').value = ''; mark($('pr-isop'));
+  $('pr-sets-sheet').hidden = PR.fixed;
+  $('pr-step3').textContent = PR.fixed ? 'PASSO 2' : 'PASSO 3';
+  $('pr-rules').hidden = PR.fixed;
+  const st = $('pr-sets');
+  st.innerHTML = `<thead><tr><th class="corner">Não-terminal</th><th>FIRSTVT</th><th>LASTVT</th></tr></thead><tbody>` +
+    g.nts.map((n, i) => `<tr><th>${esc(n)}</th><td><input type="text" id="pr-fv-${i}" aria-label="FIRSTVT(${esc(n)})" spellcheck="false" autocomplete="off"></td><td><input type="text" id="pr-lv-${i}" aria-label="LASTVT(${esc(n)})" spellcheck="false" autocomplete="off"></td></tr>`).join('') + '</tbody>';
+  st.querySelectorAll('input').forEach(inp => inp.addEventListener('input', () => mark(inp.parentElement)));
+  const tb = $('pr-table');
+  tb.innerHTML = `<thead><tr><th class="corner">pilha \\ entrada</th>${PR.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>` +
+    PR.cols.map((a, i) => `<tr><th>${esc(a)}</th>${PR.cols.map((b, j) => `<td><select id="pr-c-${i}-${j}" aria-label="[${esc(a)}, ${esc(b)}]">${OPT.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select></td>`).join('')}</tr>`).join('') + '</tbody>';
+  tb.querySelectorAll('select').forEach(s => s.addEventListener('change', () => mark(s.parentElement)));
+  $('pr-summary').hidden = true;
+  $('pr-input').value = preset ? preset.input : '';
+  resetTrace('pr');
+}
+
+function checkPR(reveal) {
+  const { g, res } = PR; const order = PR.cols;
+  let sOk = 0, sTot = 0, cOk = 0, cTot = 0;
+  const isOpExp = res.issues.length ? 'nao' : 'sim';
+  const op = $('pr-isop');
+  if (reveal) { op.value = isOpExp; mark(op, 'shown'); } else mark(op, op.value === isOpExp ? 'ok' : 'bad');
+  if (!PR.fixed) g.nts.forEach((n, i) => {
+    [['fv', res.FV[n]], ['lv', res.LV[n]]].forEach(([k, exp]) => {
+      const inp = $(`pr-${k}-${i}`); sTot++;
+      if (reveal) { inp.value = fmtSet(exp, order); mark(inp.parentElement, 'shown'); return; }
+      const good = setEq(parseSet(inp.value), exp); if (good) sOk++;
+      mark(inp.parentElement, good ? 'ok' : 'bad');
+    });
+  });
+  const conflicts = [];
+  PR.cols.forEach((a, i) => PR.cols.forEach((b, j) => {
+    const s = $(`pr-c-${i}-${j}`); const exp = expectedRel(PR.rel[a][b]); cTot++;
+    if (PR.rel[a][b].size > 1) conflicts.push(`<code>[${esc(a)}, ${esc(b)}]</code> recebe ${[...PR.rel[a][b]].map(r => RSYM[r]).join(' e ')}`);
+    if (reveal) { s.value = exp; mark(s.parentElement, 'shown'); return; }
+    const good = s.value === exp; if (good) cOk++;
+    mark(s.parentElement, good ? 'ok' : 'bad');
+  }));
+  const sum = $('pr-summary'); sum.hidden = false;
+  let html = reveal ? '<strong>Resposta preenchida.</strong> Células em amarelo foram reveladas.' :
+    `<strong>Gramática de operadores? ${op.value === isOpExp ? 'certo' : 'errado'}${PR.fixed ? '' : ` · FIRSTVT/LASTVT: ${sOk} de ${sTot}`} · Tabela: ${cOk} de ${cTot} células</strong>`;
+  html += res.issues.length ? `<p style="margin:0">Não é gramática de operadores: ${res.issues.map(esc).join('; ')}.</p>` : '<p style="margin:0">É gramática de operadores: não tem ε nem não-terminais adjacentes.</p>';
+  if (conflicts.length) html += `<p style="margin:0">Conflitos (a gramática é ambígua ou não expressa precedência/associatividade):</p><ul>${conflicts.map(c => `<li>${c}</li>`).join('')}</ul>`;
+  sum.innerHTML = html;
+}
+$('pr-check').addEventListener('click', () => checkPR(false));
+$('pr-show').addEventListener('click', () => checkPR(true));
+$('pr-clear').addEventListener('click', () => {
+  const sel = $('pr-preset').value;
+  loadPR($('pr-text').value, sel === LL_CUSTOM ? null : PR_PRESETS[+sel]);
+});
+$('pr-isop').addEventListener('change', () => mark($('pr-isop')));
+$('pr-preset').addEventListener('change', () => {
+  const v = $('pr-preset').value;
+  store.set('prp', v);
+  if (v === LL_CUSTOM) { $('pr-custom').open = true; $('pr-text').focus(); return; }
+  $('pr-err').hidden = true; loadPR(PR_PRESETS[+v].g, PR_PRESETS[+v]);
+});
+$('pr-use').addEventListener('click', () => {
+  try { loadPR($('pr-text').value, null); $('pr-preset').value = LL_CUSTOM; $('pr-err').hidden = true; }
+  catch (e) { $('pr-err').textContent = e.message; $('pr-err').hidden = false; }
+});
+
+/* ===================== INÍCIO ===================== */
+fillPresetSelect($('ll-preset'), LL_PRESETS);
+fillPresetSelect($('pr-preset'), PR_PRESETS);
+{
+  let v = store.get('llp', '7'); if (v === LL_CUSTOM || !LL_PRESETS[+v]) v = '7';
+  $('ll-preset').value = v; loadLL(LL_PRESETS[+v].g, LL_PRESETS[+v]);
+  let w = store.get('prp', '1'); if (w === LL_CUSTOM || !PR_PRESETS[+w]) w = '1';
+  $('pr-preset').value = w; loadPR(PR_PRESETS[+w].g, PR_PRESETS[+w]);
+}
+renderChips(); renderQuiz();
+showView((location.hash || '').slice(1) || store.get('view', 'questoes'));
+</script>
+</body>
+</html>
